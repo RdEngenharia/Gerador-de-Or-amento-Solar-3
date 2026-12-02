@@ -61,7 +61,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [formattedLaborValue, setFormattedLaborValue] = useState('');
   
   // Coeficientes de financiamento (exemplo: BV/Santander)
-  const financingCoeff = { 24: 0.058, 36: 0.045, 48: 0.038, 60: 0.034 };
+  const financingCoeff = { 24: 0.076, 36: 0.059, 48: 0.051, 60: 0.034 };
 
   const chartCanvasRef = useRef<HTMLCanvasElement>(null);
   const [isGenerating, setIsGenerating] = useState(false);
