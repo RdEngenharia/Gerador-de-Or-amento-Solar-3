@@ -45,6 +45,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [systemType, setSystemType] = useState<SystemType>('On-Grid');
   const [cityHsp, setCityHsp] = useState(5.22); 
   const [inverterBrand, setInverterBrand] = useState(inversoresPadrao[0]);
+  const [inverterPower, setInverterPower] = useState('5');
   const [manualInverter, setManualInverter] = useState('');
   const [inverterWarranty, setInverterWarranty] = useState('10');
   const [panelBrand, setPanelBrand] = useState(paineisPadrao[0]);
@@ -69,6 +70,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [formattedLaborValue, setFormattedLaborValue] = useState('');
 
   const isHybrid = systemType === 'Híbrido';
+  const availableSystemTypes = tiposSistema.filter((tipo) => tipo !== 'Off-Grid');
   const totalInvest = kitValue + laborValue + (isHybrid ? batteryValue : 0);
   
   // Coeficientes de financiamento (exemplo: BV/Santander)
@@ -273,13 +275,14 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
     const warranties = [
       { value: '12 meses', label: 'Instalação' },
+      { value: '5 anos', label: 'Baterias de lítio' },
       { value: '10 anos', label: 'Inversores e microinversores' },
       { value: '10 anos', label: 'Painéis solares' },
       { value: '25 anos', label: 'Garantia de eficiência dos painéis' },
     ];
 
-    const wGap = 5;
-    const wCardW = (contentWidth - wGap * 3) / 4;
+    const wGap = 4;
+    const wCardW = (contentWidth - wGap * (warranties.length - 1)) / warranties.length;
     const wCardH = 34;
 
     warranties.forEach((item, i) => {
@@ -289,14 +292,14 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.roundedRect(x, y, wCardW, wCardH, 3, 3, 'FD');
 
       doc.setTextColor(...theme);
-      doc.setFontSize(12);
+      doc.setFontSize(10.5);
       doc.setFont(undefined, 'bold');
       doc.text(item.value, x + wCardW / 2, y + 13, { align: 'center' });
 
       doc.setTextColor(51, 65, 85);
-      doc.setFontSize(7.8);
+      doc.setFontSize(7.2);
       doc.setFont(undefined, 'normal');
-      doc.text(doc.splitTextToSize(item.label, wCardW - 4), x + wCardW / 2, y + 21, {
+      doc.text(doc.splitTextToSize(item.label, wCardW - 3), x + wCardW / 2, y + 21, {
         align: 'center',
       });
     });
@@ -305,7 +308,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     doc.setTextColor(100, 116, 139);
     doc.setFontSize(8.2);
     const warrantyNote =
-      'As garantias dos inversores, microinversores e painéis solares são concedidas pelos fabricantes e seguem os prazos e condições estabelecidos por cada um.';
+      'As garantias das baterias de lítio, inversores, microinversores e painéis solares são concedidas pelos fabricantes e seguem os prazos e condições estabelecidos por cada um.';
     doc.text(doc.splitTextToSize(warrantyNote, contentWidth), margin, y);
 
     const footerY = pageHeight - 36;
@@ -425,10 +428,10 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
       doc.text(`• Potência do Sistema: ${totalKwp} kWp`, 20, y + 16);
       doc.text(`• Módulos Solar: ${qtd}x ${finalPan} ${panelPower}Wp`, 20, y + 21);
-      doc.text(`• Inversor: ${finalInv} (Gar. ${inverterWarranty} Anos)`, 20, y + 26);
+      doc.text(`• Inversor: ${finalInv} ${inverterPower ? `${inverterPower} kW` : ''} (Gar. ${inverterWarranty} Anos)`, 20, y + 26);
       doc.text(`• Produção Estimada: ${(Number(totalKwp) * cityHsp * 30 * 0.8).toFixed(0)} kWh/mês`, 20, y + 31);
       if (isHybrid) {
-        doc.text(`• Baterias: ${batteryQty}x ${batteryBrand} (${batteryCapacityKwh || '0'} kWh)`, 20, y + 36);
+        doc.text(`• Baterias de Lítio: ${batteryQty}x ${batteryBrand} (${batteryCapacityKwh || '0'} kWh - Gar. 5 Anos)`, 20, y + 36);
       }
 
       if (companyConfig.panelImage) try { doc.addImage(companyConfig.panelImage, 'PNG', 165, y + 8, 20, 20); } catch(e){}
@@ -835,7 +838,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
             </div>
 
             <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-xl">
-              {tiposSistema.map(tipo => (
+              {availableSystemTypes.map(tipo => (
                 <button
                   key={tipo}
                   type="button"
@@ -850,7 +853,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
             </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
             <div className="space-y-1">
                 <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cidade Base (HSP)</label>
                 <select 
@@ -871,6 +874,18 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                 >
                     {inversoresPadrao.map(i => <option key={i} value={i}>{i}</option>)}
                 </select>
+            </div>
+
+            <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Potência Inversor (kW)</label>
+                <input 
+                    type="number" 
+                    step="0.5"
+                    value={inverterPower} 
+                    onChange={e => setInverterPower(e.target.value)}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                    placeholder="Ex: 5"
+                />
             </div>
 
             <div className="space-y-1">
