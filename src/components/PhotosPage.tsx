@@ -49,7 +49,7 @@ export default function PhotosPage({ config, onUpdate }: PhotosPageProps) {
   };
 
   const handleSingleFileChange = async (
-    field: 'coverImage' | 'logo' | 'panelImage' | 'inverterImage' | 'batteryImage',
+    field: 'coverImage' | 'timelineImage' | 'warrantyImage' | 'logo' | 'panelImage' | 'inverterImage' | 'batteryImage',
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = e.target.files?.[0];
@@ -167,12 +167,24 @@ export default function PhotosPage({ config, onUpdate }: PhotosPageProps) {
     }
   };
 
-  const singleCards: Array<{
-    field: 'logo' | 'panelImage' | 'inverterImage' | 'batteryImage';
+ const singleCards: Array<{
+    field: 'timelineImage' | 'warrantyImage' | 'logo' | 'panelImage' | 'inverterImage' | 'batteryImage';
     title: string;
     subtitle: string;
     value?: string;
   }> = [
+    {
+      field: 'timelineImage',
+      title: 'Linha do Tempo (1ª Folha)',
+      subtitle: 'Arte ~180×42 mm (substitui os cards da linha do tempo)',
+      value: config.timelineImage,
+    },
+    {
+      field: 'warrantyImage',
+      title: 'Garantias (1ª Folha)',
+      subtitle: 'Arte ~180×30 mm (substitui os cards de garantias)',
+      value: config.warrantyImage,
+    },
     {
       field: 'logo',
       title: 'Logotipo da Empresa',
@@ -193,11 +205,11 @@ export default function PhotosPage({ config, onUpdate }: PhotosPageProps) {
     },
     {
       field: 'batteryImage',
-      title: 'Bateria de Lítio (Ativa)',
+      title: 'Bateria de Lítio (Ativo)',
       subtitle: '1 imagem ativa no PDF híbrido (pode escolher abaixo)',
       value: config.batteryImage,
     },
-  ];
+  ]; 
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
