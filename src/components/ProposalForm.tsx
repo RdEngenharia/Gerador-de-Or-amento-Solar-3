@@ -176,46 +176,13 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     ];
 
     if (config.coverImage && config.coverImage.startsWith('data:image/')) {
-      let coverDrawn = false;
       try {
         const bannerW = pageWidth;
         const bannerH = 42;
-        const props = doc.getImageProperties(config.coverImage);
-        const targetRatio = bannerW / bannerH;
-        const imgRatio = props.width && props.height ? props.width / props.height : targetRatio;
-
-        let drawW = bannerW;
-        let drawH = bannerH;
-        if (imgRatio > targetRatio) {
-          drawH = bannerH;
-          drawW = bannerH * imgRatio;
-        } else {
-          drawW = bannerW;
-          drawH = bannerW / imgRatio;
-        }
-
-        const drawX = (bannerW - drawW) / 2;
-        const drawY = (bannerH - drawH) / 2;
-
-        if (typeof doc.saveGraphicsState === 'function' && typeof doc.clip === 'function') {
-          doc.saveGraphicsState();
-          doc.rect(0, 0, bannerW, bannerH);
-          doc.clip();
-          doc.addImage(config.coverImage, getImageFormat(config.coverImage), drawX, drawY, drawW, drawH);
-          doc.restoreGraphicsState();
-          coverDrawn = true;
-        }
+        doc.addImage(config.coverImage, getImageFormat(config.coverImage), 0, 0, bannerW, bannerH);
       } catch {
-        coverDrawn = false;
-      }
-
-      if (!coverDrawn) {
-        try {
-          doc.addImage(config.coverImage, getImageFormat(config.coverImage), 0, 0, pageWidth, 42);
-        } catch {
-          doc.setFillColor(...theme);
-          doc.rect(0, 0, pageWidth, 42, 'F');
-        }
+        doc.setFillColor(...theme);
+        doc.rect(0, 0, pageWidth, 42, 'F');
       }
     } else {
       doc.setFillColor(...theme);
