@@ -7,6 +7,7 @@ import {
   Landmark,
   Cpu,
   BatteryCharging,
+  LayoutTemplate,
 } from 'lucide-react';
 import { CompanyConfig, EquipmentPhotoOption } from '../types';
 
@@ -48,7 +49,7 @@ export default function PhotosPage({ config, onUpdate }: PhotosPageProps) {
   };
 
   const handleSingleFileChange = async (
-    field: 'logo' | 'panelImage' | 'inverterImage' | 'batteryImage',
+    field: 'coverImage' | 'logo' | 'panelImage' | 'inverterImage' | 'batteryImage',
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = e.target.files?.[0];
@@ -175,7 +176,7 @@ export default function PhotosPage({ config, onUpdate }: PhotosPageProps) {
     {
       field: 'logo',
       title: 'Logotipo da Empresa',
-      subtitle: '1 imagem ativa no cabeçalho e capa',
+      subtitle: 'Cabeçalho da 2ª página e dados da empresa',
       value: config.logo,
     },
     {
@@ -200,14 +201,19 @@ export default function PhotosPage({ config, onUpdate }: PhotosPageProps) {
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-12">
-      {/* IMAGENS ATIVAS (1 POR PRODUTO) */}
-      <div className="bg-white rounded-3xl p-8 shadow-xl border border-slate-100">
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+      {/* CAPA EXCLUSIVA DA 1ª FOLHA */}
+      <div className="bg-white rounded-3xl p-8 shadow-xl border border-slate-100 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <ImageIcon className="text-orange-600" size={22} />
-            <h2 className="text-2xl font-black text-slate-800 uppercase italic border-l-8 border-orange-600 pl-4">
-              Fotos do PDF
-            </h2>
+            <LayoutTemplate className="text-orange-600" size={22} />
+            <div>
+              <h2 className="text-xl font-black text-slate-800 uppercase italic border-l-8 border-orange-600 pl-4">
+                Capa da 1ª Folha (Apresentação)
+              </h2>
+              <p className="text-xs text-slate-500 mt-1 pl-4">
+                Quando preenchida, ocupa todo o topo da 1ª folha sem logo nem nome da empresa (a logo e os dados ficam na 2ª folha).
+              </p>
+            </div>
           </div>
 
           {feedback && (
@@ -215,6 +221,65 @@ export default function PhotosPage({ config, onUpdate }: PhotosPageProps) {
               {feedback}
             </div>
           )}
+        </div>
+
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-amber-900 space-y-1">
+          <p className="font-bold uppercase text-[11px]">Recomendação de tamanho para caber certinho</p>
+          <p>
+            Proporção aproximada <strong>5:1</strong> (largura total da folha A4 por faixa do topo): ideal{' '}
+            <strong>2480 × 496 px</strong> ou <strong>2100 × 420 px</strong>, mínimo <strong>1500 × 300 px</strong>.
+            Prefira JPG ou PNG leve (até ~1 MB) e evite textos colados nas bordas.
+          </p>
+        </div>
+
+        <div className="bg-slate-50 rounded-2xl p-5 border border-slate-200 space-y-4">
+          <div className="h-32 bg-white rounded-xl border border-dashed border-slate-300 flex items-center justify-center overflow-hidden p-2">
+            {config.coverImage ? (
+              <img
+                src={config.coverImage}
+                alt="Capa da 1ª folha"
+                className="w-full h-full object-cover rounded-lg"
+              />
+            ) : (
+              <span className="text-xs text-slate-400 italic">
+                Nenhuma imagem de capa enviada (usará o cabeçalho padrão)
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <label className="flex-1 flex items-center justify-center gap-2 bg-orange-600 text-white py-3 px-4 rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer hover:bg-orange-700 transition-colors">
+              <Upload size={15} />
+              {config.coverImage ? 'Trocar Capa' : 'Enviar Capa'}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => handleSingleFileChange('coverImage', e)}
+              />
+            </label>
+
+            {config.coverImage && (
+              <button
+                type="button"
+                onClick={() => onUpdate({ coverImage: '' })}
+                className="bg-red-50 text-red-600 p-3 rounded-xl hover:bg-red-600 hover:text-white transition-colors"
+                title="Remover capa"
+              >
+                <Trash2 size={16} />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* IMAGENS ATIVAS (1 POR PRODUTO) */}
+      <div className="bg-white rounded-3xl p-8 shadow-xl border border-slate-100">
+        <div className="flex items-center gap-3 mb-8">
+          <ImageIcon className="text-orange-600" size={22} />
+          <h2 className="text-2xl font-black text-slate-800 uppercase italic border-l-8 border-orange-600 pl-4">
+            Fotos do PDF
+          </h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -272,17 +337,15 @@ export default function PhotosPage({ config, onUpdate }: PhotosPageProps) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* INVERSORES */}
         <div className="bg-white rounded-3xl p-7 shadow-xl border border-slate-100 space-y-5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <Cpu className="text-orange-600" size={20} />
-              <div>
-                <h3 className="text-base font-black text-slate-800 uppercase italic">
-                  Marcas de Inversores
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Até {MAX_ITEMS} opções • Selecione qual vai para o PDF ({inverterGallery.length}/{MAX_ITEMS})
-                </p>
-              </div>
+          <div className="flex items-center gap-2.5">
+            <Cpu className="text-orange-600" size={20} />
+            <div>
+              <h3 className="text-base font-black text-slate-800 uppercase italic">
+                Marcas de Inversores
+              </h3>
+              <p className="text-xs text-slate-500">
+                Até {MAX_ITEMS} opções • Selecione qual vai para o PDF ({inverterGallery.length}/{MAX_ITEMS})
+              </p>
             </div>
           </div>
 
@@ -367,17 +430,15 @@ export default function PhotosPage({ config, onUpdate }: PhotosPageProps) {
 
         {/* BATERIAS */}
         <div className="bg-white rounded-3xl p-7 shadow-xl border border-slate-100 space-y-5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <BatteryCharging className="text-orange-600" size={20} />
-              <div>
-                <h3 className="text-base font-black text-slate-800 uppercase italic">
-                  Marcas de Baterias
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Até {MAX_ITEMS} opções • Selecione qual vai para o PDF ({batteryGallery.length}/{MAX_ITEMS})
-                </p>
-              </div>
+          <div className="flex items-center gap-2.5">
+            <BatteryCharging className="text-orange-600" size={20} />
+            <div>
+              <h3 className="text-base font-black text-slate-800 uppercase italic">
+                Marcas de Baterias
+              </h3>
+              <p className="text-xs text-slate-500">
+                Até {MAX_ITEMS} opções • Selecione qual vai para o PDF ({batteryGallery.length}/{MAX_ITEMS})
+              </p>
             </div>
           </div>
 
