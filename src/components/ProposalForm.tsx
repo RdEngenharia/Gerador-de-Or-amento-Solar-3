@@ -309,42 +309,63 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     const stepW = (contentWidth - arrowGap * (steps.length - 1)) / steps.length;
     const stepH = 42;
 
-    steps.forEach((item, i) => {
-      const x = margin + i * (stepW + arrowGap);
-      const isLast = i === steps.length - 1;
-
-      if (isLast) {
-        doc.setFillColor(...theme);
-        doc.setDrawColor(...darkTheme);
-      } else {
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(...borderTheme);
+   if (config.timelineImage && config.timelineImage.startsWith('data:image/')) {
+      try {
+        doc.addImage(config.timelineImage, getImageFormat(config.timelineImage), margin, y, contentWidth, stepH);
+      } catch {
+        // Se a imagem falhar, não trava a página
       }
-      doc.roundedRect(x, y, stepW, stepH, 2.5, 2.5, 'FD');
+    } else {
+      steps.forEach((item, i) => {
+        const x = margin + i * (stepW + arrowGap);
+        const isLast = i === steps.length - 1;
 
-      if (isLast) {
-        doc.setFillColor(255, 255, 255);
-        doc.roundedRect(x + 2, y + 2.5, stepW - 4, 5.5, 1.5, 1.5, 'F');
-        doc.setTextColor(...theme);
-      } else {
-        doc.setFillColor(...softTheme);
-        doc.roundedRect(x + 2, y + 2.5, stepW - 4, 5.5, 1.5, 1.5, 'F');
-        doc.setTextColor(...darkTheme);
-      }
-      doc.setFontSize(6.2);
-      doc.setFont(undefined, 'bold');
-      doc.text(item.time, x + stepW / 2, y + 6.4, { align: 'center' });
+        if (isLast) {
+          doc.setFillColor(...theme);
+          doc.setDrawColor(...darkTheme);
+        } else {
+          doc.setFillColor(248, 250, 252);
+          doc.setDrawColor(...borderTheme);
+        }
+        doc.roundedRect(x, y, stepW, stepH, 2.5, 2.5, 'FD');
 
-      doc.setTextColor(isLast ? 255 : 15, isLast ? 255 : 23, isLast ? 255 : 42);
-      doc.setFontSize(6.8);
-      doc.setFont(undefined, 'bold');
-      doc.text(doc.splitTextToSize(item.step, stepW - 3), x + stepW / 2, y + 13.5, { align: 'center' });
+        if (isLast) {
+          doc.setFillColor(255, 255, 255);
+          doc.roundedRect(x + 2, y + 2.5, stepW - 4, 5.5, 1.5, 1.5, 'F');
+          doc.setTextColor(...theme);
+        } else {
+          doc.setFillColor(...softTheme);
+          doc.roundedRect(x + 2, y + 2.5, stepW - 4, 5.5, 1.5, 1.5, 'F');
+          doc.setTextColor(...darkTheme);
+        }
+        doc.setFontSize(6.2);
+        doc.setFont(undefined, 'bold');
+        doc.text(item.time, x + stepW / 2, y + 6.4, { align: 'center' });
 
-      doc.setTextColor(isLast ? 241 : 71, isLast ? 245 : 85, isLast ? 249 : 105);
-      doc.setFontSize(6.0);
-      doc.setFont(undefined, 'normal');
-      doc.text(doc.splitTextToSize(item.desc, stepW - 3), x + stepW / 2, y + 24.5, { align: 'center' });
+        doc.setTextColor(isLast ? 255 : 15, isLast ? 255 : 23, isLast ? 255 : 42);
+        doc.setFontSize(6.8);
+        doc.setFont(undefined, 'bold');
+        doc.text(doc.splitTextToSize(item.step, stepW - 3), x + stepW / 2, y + 13.5, { align: 'center' });
 
+        doc.setTextColor(isLast ? 241 : 71, isLast ? 245 : 85, isLast ? 249 : 105);
+        doc.setFontSize(6.0);
+        doc.setFont(undefined, 'normal');
+        doc.text(doc.splitTextToSize(item.desc, stepW - 3), x + stepW / 2, y + 24.5, { align: 'center' });
+
+        if (!isLast) {
+          const arrowStartX = x + stepW + 0.7;
+          const arrowEndX = x + stepW + arrowGap - 1.5;
+          const arrowY = y + stepH / 2;
+
+          doc.setDrawColor(...theme);
+          doc.setFillColor(...theme);
+          doc.setLineWidth(0.7);
+          doc.line(arrowStartX, arrowY, arrowEndX, arrowY);
+          doc.triangle(arrowEndX, arrowY - 1.8, arrowEndX + 2.2, arrowY, arrowEndX, arrowY + 1.8, 'F');
+          doc.setLineWidth(0.2);
+        }
+      });
+    }
       if (!isLast) {
         const arrowStartX = x + stepW + 0.7;
         const arrowEndX = x + stepW + arrowGap - 1.5;
@@ -389,22 +410,30 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     const wCardW = (contentWidth - wGap * (warranties.length - 1)) / warranties.length;
     const wCardH = 30;
 
-    warranties.forEach((item, i) => {
-      const x = margin + i * (wCardW + wGap);
-      doc.setFillColor(...softTheme);
-      doc.setDrawColor(...borderTheme);
-      doc.roundedRect(x, y, wCardW, wCardH, 3, 3, 'FD');
+    if (config.warrantyImage && config.warrantyImage.startsWith('data:image/')) {
+      try {
+        doc.addImage(config.warrantyImage, getImageFormat(config.warrantyImage), margin, y, contentWidth, wCardH);
+      } catch {
+        // Se a imagem falhar, não trava a página
+      }
+    } else {
+      warranties.forEach((item, i) => {
+        const x = margin + i * (wCardW + wGap);
+        doc.setFillColor(...softTheme);
+        doc.setDrawColor(...borderTheme);
+        doc.roundedRect(x, y, wCardW, wCardH, 3, 3, 'FD');
 
-      doc.setTextColor(...theme);
-      doc.setFontSize(9.8);
-      doc.setFont(undefined, 'bold');
-      doc.text(item.value, x + wCardW / 2, y + 11.5, { align: 'center' });
+        doc.setTextColor(...theme);
+        doc.setFontSize(9.8);
+        doc.setFont(undefined, 'bold');
+        doc.text(item.value, x + wCardW / 2, y + 11.5, { align: 'center' });
 
-      doc.setTextColor(51, 65, 85);
-      doc.setFontSize(6.9);
-      doc.setFont(undefined, 'normal');
-      doc.text(doc.splitTextToSize(item.label, wCardW - 3), x + wCardW / 2, y + 19, { align: 'center' });
-    });
+        doc.setTextColor(51, 65, 85);
+        doc.setFontSize(6.9);
+        doc.setFont(undefined, 'normal');
+        doc.text(doc.splitTextToSize(item.label, wCardW - 3), x + wCardW / 2, y + 19, { align: 'center' });
+      });
+    }
 
     y += wCardH + 5.5;
     doc.setTextColor(100, 116, 139);
