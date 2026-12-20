@@ -12,3 +12,13 @@ export const hspCapitais = [
 
 export const inversoresPadrao = ["Solis", "Huawei", "Deye", "Auxsol", "FoxEss", "Hoymiles", "Growatt", "Fronius", "Sungrow", "LuxPower"];
 export const paineisPadrao = ["Honor Solar", "Astronergy", "Gokin", "Osda", "JA Solar", "Risen", "Canadian", "Jinko", "Outro"];
+export const tiposSistema = ["On-Grid", "Híbrido", "Off-Grid"] as const;
+export const bateriasPadrao = [
+  "BYD",
+  "Pylontech",
+  "Deye",
+  "Growatt",
+  "Felicity",
+  "Freedom Won",
+  "Outro"
+].sort((a, b) => a.localeCompare(b));
