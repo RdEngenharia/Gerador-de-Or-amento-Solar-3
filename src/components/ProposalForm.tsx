@@ -309,7 +309,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     const stepW = (contentWidth - arrowGap * (steps.length - 1)) / steps.length;
     const stepH = 42;
 
-   if (config.timelineImage && config.timelineImage.startsWith('data:image/')) {
+    if (config.timelineImage && config.timelineImage.startsWith('data:image/')) {
       try {
         doc.addImage(config.timelineImage, getImageFormat(config.timelineImage), margin, y, contentWidth, stepH);
       } catch {
@@ -366,19 +366,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         }
       });
     }
-      if (!isLast) {
-        const arrowStartX = x + stepW + 0.7;
-        const arrowEndX = x + stepW + arrowGap - 1.5;
-        const arrowY = y + stepH / 2;
-
-        doc.setDrawColor(...theme);
-        doc.setFillColor(...theme);
-        doc.setLineWidth(0.7);
-        doc.line(arrowStartX, arrowY, arrowEndX, arrowY);
-        doc.triangle(arrowEndX, arrowY - 1.8, arrowEndX + 2.2, arrowY, arrowEndX, arrowY + 1.8, 'F');
-        doc.setLineWidth(0.2);
-      }
-    });
 
     y += stepH + 9;
 
