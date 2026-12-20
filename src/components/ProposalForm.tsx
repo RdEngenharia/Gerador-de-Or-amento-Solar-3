@@ -616,7 +616,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.setTextColor(255);
       doc.setFontSize(12);
       doc.setFont(undefined, 'bold');
-      doc.text(`INVESTIMENTO TOTAL: ${formatCurrency(totalInvest)}`, 25, y + 10);
+      doc.text(`TOTAL A VISTA: ${formatCurrency(totalInvest)}`, 25, y + 10);
 
       y += 22;
       doc.setTextColor(...theme);
@@ -652,7 +652,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.setTextColor(...theme);
       doc.setFontSize(10);
       doc.setFont(undefined, 'bold');
-      doc.text('OPÇÕES DE FINANCIAMENTO (Estimado)', 15, y);
+      doc.text('OPÇÕES DE FINANCIAMENTO (Sujeito a Análise)', 15, y);
 
       y += 8;
       doc.setTextColor(60);
@@ -692,7 +692,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       y += 6;
       doc.setFontSize(7);
       doc.setTextColor(150);
-      doc.text('* Valores sujeitos a análise de crédito e alteração sem aviso prévio.', 15, y);
+      doc.text('* ORÇAMENTO VÁLIDO POR 7 DIAS.', 15, y);
 
       doc.save(`Proposta_${clientName || 'RD_Solar'}.pdf`);
     } catch (error) {
