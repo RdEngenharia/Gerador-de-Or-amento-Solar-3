@@ -54,6 +54,26 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [panelWarranty, setPanelWarranty] = useState('12');
   const [manualEquipment, setManualEquipment] = useState<Equipment[]>([]);
 
+  // --- SELEÇÃO PRÉVIA DE FOTO ATIVA (INVERSOR / BATERIA) ---
+  const inverterGallery = (companyConfig.inverterGallery || []).slice(0, 6);
+  const batteryGallery = (companyConfig.batteryGallery || []).slice(0, 6);
+  const bankImages = (companyConfig.bankImages || []).slice(0, 6);
+
+  const [selectedInverterPhoto, setSelectedInverterPhoto] = useState<string>(
+    companyConfig.inverterImage || ''
+  );
+  const [selectedBatteryPhoto, setSelectedBatteryPhoto] = useState<string>(
+    companyConfig.batteryImage || ''
+  );
+
+  useEffect(() => {
+    setSelectedInverterPhoto(companyConfig.inverterImage || '');
+  }, [companyConfig.inverterImage]);
+
+  useEffect(() => {
+    setSelectedBatteryPhoto(companyConfig.batteryImage || '');
+  }, [companyConfig.batteryImage]);
+
   // --- ESTADOS DE BATERIA (SISTEMA HÍBRIDO) ---
   const [batteryBrand, setBatteryBrand] = useState(bateriasPadrao[0]);
   const [batteryCapacityKwh, setBatteryCapacityKwh] = useState('5.0');
@@ -125,7 +145,10 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     return [r, g, b];
   };
 
-   // --- PÁGINA 1: APRESENTAÇÃO DA EMPRESA (ACOMPANHA COR DO TEMA) ---
+  const getImageFormat = (dataUrl: string): 'JPEG' | 'PNG' =>
+    dataUrl.includes('image/jpeg') || dataUrl.includes('image/jpg') ? 'JPEG' : 'PNG';
+
+  // --- PÁGINA 1: APRESENTAÇÃO DA EMPRESA (ACOMPANHA COR DO TEMA) ---
   const drawPresentationPage = (
     doc: jsPDF,
     theme: [number, number, number],
@@ -187,8 +210,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         const drawX = boxX + (boxW - drawW) / 2;
         const drawY = boxY + (boxH - drawH) / 2;
 
-        const format =
-          config.logo.includes('image/jpeg') || config.logo.includes('image/jpg') ? 'JPEG' : 'PNG';
+        const format = getImageFormat(config.logo);
         doc.addImage(config.logo, format, drawX, drawY, drawW, drawH);
       } catch {}
     }
@@ -310,7 +332,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       }
       doc.roundedRect(x, y, stepW, stepH, 2.5, 2.5, 'FD');
 
-      // Badge de prazo
       if (isLast) {
         doc.setFillColor(255, 255, 255);
         doc.roundedRect(x + 2, y + 2.5, stepW - 4, 5.5, 1.5, 1.5, 'F');
@@ -324,21 +345,18 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.setFont(undefined, 'bold');
       doc.text(item.time, x + stepW / 2, y + 6.4, { align: 'center' });
 
-      // Título da etapa
       doc.setTextColor(isLast ? 255 : 15, isLast ? 255 : 23, isLast ? 255 : 42);
       doc.setFontSize(6.8);
       doc.setFont(undefined, 'bold');
       const titleLines = doc.splitTextToSize(item.step, stepW - 3);
       doc.text(titleLines, x + stepW / 2, y + 13.5, { align: 'center' });
 
-      // Descrição curta
       doc.setTextColor(isLast ? 241 : 71, isLast ? 245 : 85, isLast ? 249 : 105);
       doc.setFontSize(6.0);
       doc.setFont(undefined, 'normal');
       const descLines = doc.splitTextToSize(item.desc, stepW - 3);
       doc.text(descLines, x + stepW / 2, y + 24.5, { align: 'center' });
 
-      // Seta indicadora para a próxima etapa
       if (!isLast) {
         const arrowStartX = x + stepW + 0.7;
         const arrowEndX = x + stepW + arrowGap - 1.5;
@@ -436,7 +454,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     );
   };
 
- // --- GERAÇÃO DE PDF ---
+  // --- GERAÇÃO DE PDF ---
   const generatePDF = async () => {
     setIsGenerating(true);
     try {
@@ -470,7 +488,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.text("Soluções Inteligentes em Energia Fotovoltaica", 15, 28);
       
       if (companyConfig.logo) {
-        try { doc.addImage(companyConfig.logo, 'PNG', 165, 3, 30, 25); } catch(e){}
+        try { doc.addImage(companyConfig.logo, getImageFormat(companyConfig.logo), 165, 3, 30, 25); } catch(e){}
       }
 
       // --- DADOS CLIENTE ---
@@ -517,7 +535,10 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
       y += 60;
 
-      // --- ESPECIFICAÇÕES TÉCNICAS ---
+      // --- ESPECIFICAÇÕES TÉCNICAS (1 FOTO ATIVA POR EQUIPAMENTO) ---
+      const activeInverterImg = selectedInverterPhoto || companyConfig.inverterImage;
+      const activeBatteryImg = selectedBatteryPhoto || companyConfig.batteryImage;
+
       const specBoxHeight = isHybrid ? 46 : 40;
       doc.setFillColor(248, 250, 252);
       doc.rect(15, y, 180, specBoxHeight, 'F');
@@ -540,9 +561,15 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         doc.text(`• Baterias de Lítio: ${batteryQty}x ${batteryBrand} (${batteryCapacityKwh || '0'} kWh - Gar. 5 Anos)`, 20, y + 36);
       }
 
-      if (companyConfig.panelImage) try { doc.addImage(companyConfig.panelImage, 'PNG', 165, y + 8, 20, 20); } catch(e){}
-      if (companyConfig.inverterImage) try { doc.addImage(companyConfig.inverterImage, 'PNG', 140, y + 8, 20, 20); } catch(e){}
-      if (isHybrid && companyConfig.batteryImage) try { doc.addImage(companyConfig.batteryImage, 'PNG', 115, y + 8, 20, 20); } catch(e){}
+      if (companyConfig.panelImage) {
+        try { doc.addImage(companyConfig.panelImage, getImageFormat(companyConfig.panelImage), 165, y + 8, 20, 20); } catch(e){}
+      }
+      if (activeInverterImg) {
+        try { doc.addImage(activeInverterImg, getImageFormat(activeInverterImg), 140, y + 8, 20, 20); } catch(e){}
+      }
+      if (isHybrid && activeBatteryImg) {
+        try { doc.addImage(activeBatteryImg, getImageFormat(activeBatteryImg), 115, y + 8, 20, 20); } catch(e){}
+      }
 
       y += specBoxHeight + 8;
 
@@ -634,6 +661,36 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.text(`• 36x de ${formatCurrency(totalInvest * financingCoeff[36])}`, 65, y);
       doc.text(`• 48x de ${formatCurrency(totalInvest * financingCoeff[48])}`, 115, y);
       doc.text(`• 60x de ${formatCurrency(totalInvest * financingCoeff[60])}`, 165, y);
+
+      // --- IMAGENS DE BANCOS (MENORES QUE AS DE EQUIPAMENTOS) ---
+      if (bankImages.length > 0) {
+        y += 6;
+        const bankSlotW = 24;
+        const bankSlotH = 9.5;
+        const bankGap = 4;
+        bankImages.forEach((bankImg, idx) => {
+          const bx = 15 + idx * (bankSlotW + bankGap);
+          try {
+            doc.setFillColor(255, 255, 255);
+            doc.setDrawColor(226, 232, 240);
+            doc.roundedRect(bx, y, bankSlotW, bankSlotH, 1.5, 1.5, 'FD');
+
+            const props = doc.getImageProperties(bankImg);
+            const pad = 1.2;
+            const ratio = Math.min(
+              (bankSlotW - pad * 2) / props.width,
+              (bankSlotH - pad * 2) / props.height
+            );
+            const drawW = props.width * ratio;
+            const drawH = props.height * ratio;
+            const drawX = bx + (bankSlotW - drawW) / 2;
+            const drawY = y + (bankSlotH - drawH) / 2;
+
+            doc.addImage(bankImg, getImageFormat(bankImg), drawX, drawY, drawW, drawH);
+          } catch (e) {}
+        });
+        y += bankSlotH + 3;
+      }
       
       y += 6;
       doc.setFontSize(7);
@@ -1016,56 +1073,126 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
             </div>
         </div>
 
+        {/* SELEÇÃO PRÉVIA DE FOTO DE INVERSOR (ATÉ 6 MARCAS, 1 NO PDF) */}
+        {inverterGallery.length > 0 && (
+          <div className="mt-6 p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
+                Foto do Inversor no PDF (1 selecionada)
+              </span>
+              <span className="text-[10px] text-slate-400">
+                {inverterGallery.length}/6 na galeria
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              {inverterGallery.map((item) => {
+                const active = selectedInverterPhoto === item.image;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setSelectedInverterPhoto(item.image)}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                      active
+                        ? 'border-orange-600 bg-orange-50 text-orange-700'
+                        : 'border-slate-200 bg-white text-slate-600 hover:border-orange-400'
+                    }`}
+                  >
+                    <img src={item.image} alt={item.label} className="w-6 h-6 object-contain" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {isHybrid && (
-          <div className="mt-6 p-6 bg-orange-50/70 border-2 border-orange-100 rounded-3xl grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="md:col-span-2 lg:col-span-4 flex items-center gap-2">
-              <BatteryCharging className="text-orange-600" size={18} />
-              <span className="text-[10px] font-black text-orange-700 uppercase tracking-[0.2em]">Banco de Baterias (Sistema Híbrido)</span>
+          <div className="mt-6 p-6 bg-orange-50/70 border-2 border-orange-100 rounded-3xl space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              <div className="md:col-span-2 lg:col-span-4 flex items-center gap-2">
+                <BatteryCharging className="text-orange-600" size={18} />
+                <span className="text-[10px] font-black text-orange-700 uppercase tracking-[0.2em]">Banco de Baterias (Sistema Híbrido)</span>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Marca Bateria</label>
+                <select
+                  value={batteryBrand}
+                  onChange={e => setBatteryBrand(e.target.value)}
+                  className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
+                >
+                  {bateriasPadrao.map(b => <option key={b} value={b}>{b}</option>)}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Capacidade (kWh)</label>
+                <input
+                  type="text"
+                  value={batteryCapacityKwh}
+                  onChange={e => setBatteryCapacityKwh(e.target.value)}
+                  className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: 5.0"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Quantidade</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={batteryQty}
+                  onChange={e => setBatteryQty(Math.max(1, Number(e.target.value) || 1))}
+                  className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Valor Baterias (R$)</label>
+                <input
+                  type="text"
+                  value={formattedBatteryValue}
+                  onChange={e => handleCurrencyInput(e.target.value, setBatteryValue, setFormattedBatteryValue)}
+                  className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                  placeholder="R$ 0,00"
+                />
+              </div>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Marca Bateria</label>
-              <select
-                value={batteryBrand}
-                onChange={e => setBatteryBrand(e.target.value)}
-                className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
-              >
-                {bateriasPadrao.map(b => <option key={b} value={b}>{b}</option>)}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Capacidade (kWh)</label>
-              <input
-                type="text"
-                value={batteryCapacityKwh}
-                onChange={e => setBatteryCapacityKwh(e.target.value)}
-                className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
-                placeholder="Ex: 5.0"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Quantidade</label>
-              <input
-                type="number"
-                min={1}
-                value={batteryQty}
-                onChange={e => setBatteryQty(Math.max(1, Number(e.target.value) || 1))}
-                className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Valor Baterias (R$)</label>
-              <input
-                type="text"
-                value={formattedBatteryValue}
-                onChange={e => handleCurrencyInput(e.target.value, setBatteryValue, setFormattedBatteryValue)}
-                className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
-                placeholder="R$ 0,00"
-              />
-            </div>
+            {/* SELEÇÃO PRÉVIA DE FOTO DE BATERIA (ATÉ 6 MARCAS, 1 NO PDF) */}
+            {batteryGallery.length > 0 && (
+              <div className="pt-3 border-t border-orange-100 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black text-orange-700 uppercase tracking-widest">
+                    Foto da Bateria no PDF (1 selecionada)
+                  </span>
+                  <span className="text-[10px] text-orange-600/80">
+                    {batteryGallery.length}/6 na galeria
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2.5">
+                  {batteryGallery.map((item) => {
+                    const active = selectedBatteryPhoto === item.image;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setSelectedBatteryPhoto(item.image)}
+                        className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                          active
+                            ? 'border-orange-600 bg-orange-600 text-white'
+                            : 'border-orange-200 bg-white text-slate-700 hover:border-orange-500'
+                        }`}
+                      >
+                        <img src={item.image} alt={item.label} className="w-6 h-6 object-contain bg-white rounded p-0.5" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1141,6 +1268,24 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                     </div>
                   ))}
                 </div>
+
+                {bankImages.length > 0 && (
+                  <div className="mt-4 pt-3 border-t border-slate-100">
+                    <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-2">
+                      Bancos no PDF ({bankImages.length}/6)
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {bankImages.map((img, idx) => (
+                        <div
+                          key={`ui-bank-${idx}`}
+                          className="h-7 px-2 bg-white border border-slate-200 rounded-lg flex items-center justify-center"
+                        >
+                          <img src={img} alt={`Banco ${idx + 1}`} className="max-h-5 max-w-[52px] object-contain" />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
           </div>
 
