@@ -175,13 +175,14 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       Math.min(255, Math.round(b + (255 - b) * 0.72)),
     ];
 
-    if (config.coverImage) {
+    if (config.coverImage && config.coverImage.startsWith('data:image/')) {
+      let coverDrawn = false;
       try {
         const bannerW = pageWidth;
         const bannerH = 42;
         const props = doc.getImageProperties(config.coverImage);
         const targetRatio = bannerW / bannerH;
-        const imgRatio = props.width / props.height;
+        const imgRatio = props.width && props.height ? props.width / props.height : targetRatio;
 
         let drawW = bannerW;
         let drawH = bannerH;
@@ -196,12 +197,26 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         const drawX = (bannerW - drawW) / 2;
         const drawY = (bannerH - drawH) / 2;
 
-        doc.saveGraphicsState();
-        doc.rect(0, 0, bannerW, bannerH);
-        doc.clip();
-        doc.addImage(config.coverImage, getImageFormat(config.coverImage), drawX, drawY, drawW, drawH);
-        doc.restoreGraphicsState();
-      } catch {}
+        if (typeof doc.saveGraphicsState === 'function' && typeof doc.clip === 'function') {
+          doc.saveGraphicsState();
+          doc.rect(0, 0, bannerW, bannerH);
+          doc.clip();
+          doc.addImage(config.coverImage, getImageFormat(config.coverImage), drawX, drawY, drawW, drawH);
+          doc.restoreGraphicsState();
+          coverDrawn = true;
+        }
+      } catch {
+        coverDrawn = false;
+      }
+
+      if (!coverDrawn) {
+        try {
+          doc.addImage(config.coverImage, getImageFormat(config.coverImage), 0, 0, pageWidth, 42);
+        } catch {
+          doc.setFillColor(...theme);
+          doc.rect(0, 0, pageWidth, 42, 'F');
+        }
+      }
     } else {
       doc.setFillColor(...theme);
       doc.rect(0, 0, pageWidth, 42, 'F');
