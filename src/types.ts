@@ -10,6 +10,8 @@ export interface CompanyConfig {
   tel: string;
   logo: string;
   coverImage?: string;
+  timelineImage?: string;
+  warrantyImage?: string;
   themeColor: string;
   chartColor1: string;
   chartColor2: string;
