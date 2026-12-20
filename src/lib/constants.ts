@@ -14,7 +14,7 @@ export const inversoresPadrao = ["Solis", "Huawei", "Deye", "Auxsol", "FoxEss", 
 export const paineisPadrao = ["Honor Solar", "Astronergy", "Gokin", "Osda", "JA Solar", "Risen", "Canadian", "Jinko", "Outro"];
 export const tiposSistema = ["On-Grid", "Híbrido", "Off-Grid"] as const;
 export const bateriasPadrao = [
-  "BYD",
+  "UniPower",
   "Pylontech",
   "Deye",
   "Growatt",
