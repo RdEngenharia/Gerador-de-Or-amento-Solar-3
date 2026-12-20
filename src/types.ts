@@ -8,6 +8,7 @@ export interface CompanyConfig {
   chartColor2: string;
   inverterImage: string;
   panelImage: string;
+  batteryImage?: string;
 }
 
 export interface CompensationUnit {
@@ -19,5 +20,7 @@ export interface CompensationUnit {
 export interface Equipment {
   description: string;
 }
+
+export type SystemType = 'On-Grid' | 'Híbrido' | 'Off-Grid';
 
 export type Page = 'budget' | 'photos' | 'config';
