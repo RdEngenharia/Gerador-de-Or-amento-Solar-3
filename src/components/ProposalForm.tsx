@@ -8,14 +8,14 @@ import {
   Trash2, 
   FileDown, 
   Info,
-  Calendar,
   Layers,
   Sun,
   Sparkles,
-  RefreshCcw
+  RefreshCcw,
+  BatteryCharging
 } from 'lucide-react';
-import { CompanyConfig, CompensationUnit, Equipment } from '../types';
-import { hspCapitais, inversoresPadrao, paineisPadrao } from '../lib/constants';
+import { CompanyConfig, CompensationUnit, Equipment, SystemType } from '../types';
+import { hspCapitais, inversoresPadrao, paineisPadrao, tiposSistema, bateriasPadrao } from '../lib/constants';
 import { jsPDF } from 'jspdf';
 import { Chart, registerables } from 'chart.js';
 import { analyzeEnergyConsumption } from '../services/gemini';
@@ -42,6 +42,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [compensationUnits, setCompensationUnits] = useState<CompensationUnit[]>([]);
 
   // --- ESTADOS TÉCNICOS ---
+  const [systemType, setSystemType] = useState<SystemType>('On-Grid');
   const [cityHsp, setCityHsp] = useState(5.22); 
   const [inverterBrand, setInverterBrand] = useState(inversoresPadrao[0]);
   const [manualInverter, setManualInverter] = useState('');
@@ -51,6 +52,13 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [panelPower, setPanelPower] = useState(575);
   const [panelWarranty, setPanelWarranty] = useState('12');
   const [manualEquipment, setManualEquipment] = useState<Equipment[]>([]);
+
+  // --- ESTADOS DE BATERIA (SISTEMA HÍBRIDO) ---
+  const [batteryBrand, setBatteryBrand] = useState(bateriasPadrao[0]);
+  const [batteryCapacityKwh, setBatteryCapacityKwh] = useState('5.0');
+  const [batteryQty, setBatteryQty] = useState(1);
+  const [batteryValue, setBatteryValue] = useState(0);
+  const [formattedBatteryValue, setFormattedBatteryValue] = useState('');
   
   // --- ESTADOS FINANCEIROS ---
   const [overrideQtdP, setOverrideQtdP] = useState('');
@@ -59,6 +67,9 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [formattedKitValue, setFormattedKitValue] = useState('');
   const [laborValue, setLaborValue] = useState(0);
   const [formattedLaborValue, setFormattedLaborValue] = useState('');
+
+  const isHybrid = systemType === 'Híbrido';
+  const totalInvest = kitValue + laborValue + (isHybrid ? batteryValue : 0);
   
   // Coeficientes de financiamento (exemplo: BV/Santander)
   const financingCoeff = { 24: 0.076, 36: 0.059, 48: 0.051, 60: 0.034 };
@@ -105,10 +116,215 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   };
 
   const hexToRgb = (hex: string): [number, number, number] => {
-    const r = parseInt(hex.slice(1, 3), 16);
-    const g = parseInt(hex.slice(3, 5), 16);
-    const b = parseInt(hex.slice(5, 7), 16);
+    const clean = (hex || '#ea580c').replace('#', '');
+    const r = parseInt(clean.slice(0, 2), 16) || 234;
+    const g = parseInt(clean.slice(2, 4), 16) || 88;
+    const b = parseInt(clean.slice(4, 6), 16) || 12;
     return [r, g, b];
+  };
+
+  // --- PÁGINA 1: APRESENTAÇÃO DA EMPRESA (ACOMPANHA COR DO TEMA) ---
+  const drawPresentationPage = (
+    doc: jsPDF,
+    theme: [number, number, number],
+    config: CompanyConfig
+  ) => {
+    const pageWidth = 210;
+    const pageHeight = 297;
+    const margin = 15;
+    const contentWidth = pageWidth - margin * 2;
+    const [r, g, b] = theme;
+    const darkTheme: [number, number, number] = [
+      Math.max(0, Math.round(r * 0.72)),
+      Math.max(0, Math.round(g * 0.72)),
+      Math.max(0, Math.round(b * 0.72)),
+    ];
+    const softTheme: [number, number, number] = [
+      Math.min(255, Math.round(r + (255 - r) * 0.92)),
+      Math.min(255, Math.round(g + (255 - g) * 0.92)),
+      Math.min(255, Math.round(b + (255 - b) * 0.92)),
+    ];
+    const borderTheme: [number, number, number] = [
+      Math.min(255, Math.round(r + (255 - r) * 0.72)),
+      Math.min(255, Math.round(g + (255 - g) * 0.72)),
+      Math.min(255, Math.round(b + (255 - b) * 0.72)),
+    ];
+
+    doc.setFillColor(...theme);
+    doc.rect(0, 0, pageWidth, 46, 'F');
+    doc.setFillColor(...darkTheme);
+    doc.rect(0, 43, pageWidth, 3, 'F');
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(22);
+    doc.setFont(undefined, 'bold');
+    doc.text(config.razao || 'RD Engenharia', margin, 18);
+
+    doc.setFontSize(10);
+    doc.setFont(undefined, 'normal');
+    doc.text('Soluções inteligentes em energia fotovoltaica', margin, 27);
+
+    doc.setFontSize(8.5);
+    doc.text('Energia solar com projeto, instalação e acompanhamento.', margin, 35);
+
+    if (config.logo) {
+      try {
+        const boxX = 152;
+        const boxY = 7;
+        const boxW = 43;
+        const boxH = 31;
+
+        doc.setFillColor(255, 255, 255);
+        doc.roundedRect(boxX, boxY, boxW, boxH, 3, 3, 'F');
+
+        const props = doc.getImageProperties(config.logo);
+        const pad = 2.5;
+        const ratio = Math.min((boxW - pad * 2) / props.width, (boxH - pad * 2) / props.height);
+        const drawW = props.width * ratio;
+        const drawH = props.height * ratio;
+        const drawX = boxX + (boxW - drawW) / 2;
+        const drawY = boxY + (boxH - drawH) / 2;
+
+        const format =
+          config.logo.includes('image/jpeg') || config.logo.includes('image/jpg') ? 'JPEG' : 'PNG';
+        doc.addImage(config.logo, format, drawX, drawY, drawW, drawH);
+      } catch {}
+    }
+
+    let y = 62;
+    doc.setTextColor(30, 41, 59);
+    doc.setFontSize(16);
+    doc.setFont(undefined, 'bold');
+    doc.text('Uma solução completa, do início à homologação', margin, y);
+
+    y += 8;
+    doc.setTextColor(71, 85, 105);
+    doc.setFontSize(10);
+    doc.setFont(undefined, 'normal');
+    const intro =
+      'Na RD Engenharia, cuidamos das etapas essenciais para que seu sistema fotovoltaico seja instalado com organização, segurança e atenção aos detalhes. Nosso objetivo é entregar uma solução bem executada e acompanhar o cliente também depois da instalação.';
+    const introLines = doc.splitTextToSize(intro, contentWidth);
+    doc.text(introLines, margin, y);
+    y += introLines.length * 5.2 + 10;
+
+    const cards = [
+      {
+        title: 'Equipamentos certificados',
+        text: 'Trabalhamos com equipamentos que possuem certificação/registro aplicável no INMETRO.',
+      },
+      {
+        title: 'Instalação certificada',
+        text: 'Execução da instalação com atenção aos critérios técnicos e às boas práticas do serviço.',
+      },
+      {
+        title: 'Orçamento completo',
+        text: 'O orçamento contempla os materiais necessários à instalação e o processo de homologação junto à concessionária.',
+      },
+      {
+        title: 'Pós-venda',
+        text: 'Seguimos disponíveis após a entrega para orientar e prestar suporte ao cliente.',
+      },
+    ];
+
+    const gap = 8;
+    const cardW = (contentWidth - gap) / 2;
+    const cardH = 38;
+
+    cards.forEach((card, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const x = margin + col * (cardW + gap);
+      const cy = y + row * (cardH + gap);
+
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(226, 232, 240);
+      doc.roundedRect(x, cy, cardW, cardH, 3, 3, 'FD');
+
+      doc.setFillColor(...theme);
+      doc.rect(x, cy, 3, cardH, 'F');
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFontSize(10.5);
+      doc.setFont(undefined, 'bold');
+      doc.text(card.title, x + 7, cy + 10);
+
+      doc.setTextColor(71, 85, 105);
+      doc.setFontSize(8.8);
+      doc.setFont(undefined, 'normal');
+      doc.text(doc.splitTextToSize(card.text, cardW - 12), x + 7, cy + 18);
+    });
+
+    y += cardH * 2 + gap + 14;
+
+    doc.setTextColor(30, 41, 59);
+    doc.setFontSize(14);
+    doc.setFont(undefined, 'bold');
+    doc.text('Garantias', margin, y);
+
+    y += 6;
+    doc.setTextColor(71, 85, 105);
+    doc.setFontSize(9.2);
+    doc.setFont(undefined, 'normal');
+    const warrantyIntro =
+      'Além da garantia de 12 meses sobre a instalação, os equipamentos contam com as garantias oferecidas pelos respectivos fabricantes:';
+    const warrantyIntroLines = doc.splitTextToSize(warrantyIntro, contentWidth);
+    doc.text(warrantyIntroLines, margin, y);
+    y += warrantyIntroLines.length * 4.8 + 6;
+
+    const warranties = [
+      { value: '12 meses', label: 'Instalação' },
+      { value: '10 anos', label: 'Inversores e microinversores' },
+      { value: '10 anos', label: 'Painéis solares' },
+      { value: '25 anos', label: 'Garantia de eficiência dos painéis' },
+    ];
+
+    const wGap = 5;
+    const wCardW = (contentWidth - wGap * 3) / 4;
+    const wCardH = 34;
+
+    warranties.forEach((item, i) => {
+      const x = margin + i * (wCardW + wGap);
+      doc.setFillColor(...softTheme);
+      doc.setDrawColor(...borderTheme);
+      doc.roundedRect(x, y, wCardW, wCardH, 3, 3, 'FD');
+
+      doc.setTextColor(...theme);
+      doc.setFontSize(12);
+      doc.setFont(undefined, 'bold');
+      doc.text(item.value, x + wCardW / 2, y + 13, { align: 'center' });
+
+      doc.setTextColor(51, 65, 85);
+      doc.setFontSize(7.8);
+      doc.setFont(undefined, 'normal');
+      doc.text(doc.splitTextToSize(item.label, wCardW - 4), x + wCardW / 2, y + 21, {
+        align: 'center',
+      });
+    });
+
+    y += wCardH + 8;
+    doc.setTextColor(100, 116, 139);
+    doc.setFontSize(8.2);
+    const warrantyNote =
+      'As garantias dos inversores, microinversores e painéis solares são concedidas pelos fabricantes e seguem os prazos e condições estabelecidos por cada um.';
+    doc.text(doc.splitTextToSize(warrantyNote, contentWidth), margin, y);
+
+    const footerY = pageHeight - 36;
+    doc.setFillColor(15, 23, 42);
+    doc.rect(0, footerY, pageWidth, 36, 'F');
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(12);
+    doc.setFont(undefined, 'bold');
+    doc.text('Vamos conversar sobre seu projeto?', margin, footerY + 12);
+
+    doc.setTextColor(203, 213, 225);
+    doc.setFontSize(8.8);
+    doc.setFont(undefined, 'normal');
+    doc.text(
+      `RD Comércio e Serviços Elétricos  |  CNPJ: ${config.cnpj || '67.562.617/0001-71'}  |  WhatsApp: ${config.tel || '(73) 99131-7853'}`,
+      margin,
+      footerY + 24
+    );
   };
 
   // --- GERAÇÃO DE PDF ---
@@ -118,19 +334,19 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       const doc = new jsPDF();
       const theme = hexToRgb(companyConfig.themeColor);
       const qtd = overrideQtdP ? Number(overrideQtdP) : (calculatedQtdP || 0);
-      const totalInvest = kitValue + laborValue;
       const totalKwp = ((qtd * Number(panelPower)) / 1000).toFixed(2);
       
-      // Definições de taxa para economia estimada
-      const custoKwhInjetado = 0.22; // Valor estimado de encargos sobre o excedente
-      const taxaMinima = 50.00; // Taxa de disponibilidade média
+      const custoKwhInjetado = 0.22;
+      const taxaMinima = 50.00;
 
       let mediaUG = consumptionType === 'media' ? parseFloat(avgConsumption || '0') : 
           (monthlyConsumptions.reduce((a, b) => Number(a) + Number(b), 0) / 12);
       
-      // Cálculo de fatura estimada
       const injetadoUG = mediaUG * (1 - simultaneity);
       const faturaUG = Math.max(taxaMinima, (injetadoUG * custoKwhInjetado));
+
+      drawPresentationPage(doc, theme, companyConfig);
+      doc.addPage();
 
       // --- CABEÇALHO ---
       doc.setFillColor(...theme);
@@ -163,7 +379,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       y += 4;
       doc.text(`Endereço: ${clientAddress || "---"}`, 15, y);
       y += 4;
-      doc.text(`Data: ${new Date(quoteDate).toLocaleDateString('pt-BR')}`, 15, y);
+      doc.text(`Data: ${new Date(quoteDate).toLocaleDateString('pt-BR')}  |  Sistema: ${systemType}`, 15, y);
 
       // --- GRÁFICO (Canvas oculto) ---
       if (chartCanvasRef.current) {
@@ -193,8 +409,9 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       y += 60;
 
       // --- ESPECIFICAÇÕES TÉCNICAS ---
+      const specBoxHeight = isHybrid ? 46 : 40;
       doc.setFillColor(248, 250, 252);
-      doc.rect(15, y, 180, 40, 'F');
+      doc.rect(15, y, 180, specBoxHeight, 'F');
       doc.setTextColor(...theme);
       doc.setFontSize(10);
       doc.setFont(undefined, 'bold');
@@ -210,12 +427,15 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.text(`• Módulos Solar: ${qtd}x ${finalPan} ${panelPower}Wp`, 20, y + 21);
       doc.text(`• Inversor: ${finalInv} (Gar. ${inverterWarranty} Anos)`, 20, y + 26);
       doc.text(`• Produção Estimada: ${(Number(totalKwp) * cityHsp * 30 * 0.8).toFixed(0)} kWh/mês`, 20, y + 31);
+      if (isHybrid) {
+        doc.text(`• Baterias: ${batteryQty}x ${batteryBrand} (${batteryCapacityKwh || '0'} kWh)`, 20, y + 36);
+      }
 
-      // Adiciona fotos do Inversor/Painel se existirem
-      if (companyConfig.panelImage) try { doc.addImage(companyConfig.panelImage, 'PNG', 160, y + 8, 22, 22); } catch(e){}
-      if (companyConfig.inverterImage) try { doc.addImage(companyConfig.inverterImage, 'PNG', 130, y + 8, 22, 22); } catch(e){}
+      if (companyConfig.panelImage) try { doc.addImage(companyConfig.panelImage, 'PNG', 165, y + 8, 20, 20); } catch(e){}
+      if (companyConfig.inverterImage) try { doc.addImage(companyConfig.inverterImage, 'PNG', 140, y + 8, 20, 20); } catch(e){}
+      if (isHybrid && companyConfig.batteryImage) try { doc.addImage(companyConfig.batteryImage, 'PNG', 115, y + 8, 20, 20); } catch(e){}
 
-      y += 48;
+      y += specBoxHeight + 8;
 
       // --- ECONOMIA ESTIMADA ---
       doc.setTextColor(...theme);
@@ -229,7 +449,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       y += 6;
       doc.text(`Unidade Geradora (${ugContract || 'Principal'}): ~ ${formatCurrency(faturaUG)} (Consumo + Taxa)`, 15, y);
       
-      compensationUnits.forEach((unit, idx) => {
+      compensationUnits.forEach((unit) => {
         y += 5;
         const cons = parseFloat(unit.consumption) || 0;
         const f = Math.max(taxaMinima, (cons * custoKwhInjetado));
@@ -311,7 +531,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.setTextColor(150);
       doc.text("* Valores sujeitos a análise de crédito e alteração sem aviso prévio.", 15, y);
 
-      // SALVAMENTO
       doc.save(`Proposta_${clientName || 'RD_Solar'}.pdf`);
     } catch (error) {
       console.error(error);
@@ -553,14 +772,12 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                         <p className="text-3xl font-black text-center">~ {(calculatedQtdP ? (calculatedQtdP * panelPower * cityHsp * 30 * 0.8 / 1000).toFixed(0) : '0')} <span className="text-sm">kWh/mês</span></p>
                     </div>
 
-                    {/* PAYBACK UI */}
-                    {kitValue + laborValue > 0 && (
+                    {totalInvest > 0 && (
                       <div className="bg-slate-800/80 p-6 rounded-3xl border border-slate-700">
                         <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1 text-center">Payback Estimado</p>
                         <p className="text-4xl font-black text-white text-center">
                           {(() => {
                             const tariff = 0.95;
-                            const totalInvest = kitValue + laborValue;
                             const totalMonthlyCons = consumptionType === 'media' ? parseFloat(avgConsumption || '0') : 
                               (monthlyConsumptions.reduce((a, b) => Number(a) + Number(b), 0) / 12);
                             const totalCompCons = compensationUnits.reduce((acc, u) => acc + (parseFloat(u.consumption) || 0), 0);
@@ -578,7 +795,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                       </div>
                     )}
 
-                    {/* AI ASSISTANT SECTION */}
                     <div className="mt-8 pt-6 border-t border-slate-700">
                       <div className="flex items-center justify-between mb-4">
                         <div className="flex items-center gap-2">
@@ -612,9 +828,26 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
       {/* 4. ESPECIFICAÇÕES TÉCNICAS */}
       <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100">
-        <div className="flex items-center gap-2 mb-8 uppercase tracking-[0.2em]">
-            <HardHat className="text-orange-600" size={18} />
-            <span className="text-[10px] font-black text-slate-400">Engenharia e Equipamentos</span>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 uppercase tracking-[0.2em]">
+            <div className="flex items-center gap-2">
+              <HardHat className="text-orange-600" size={18} />
+              <span className="text-[10px] font-black text-slate-400">Engenharia e Equipamentos</span>
+            </div>
+
+            <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-xl">
+              {tiposSistema.map(tipo => (
+                <button
+                  key={tipo}
+                  type="button"
+                  onClick={() => setSystemType(tipo)}
+                  className={`px-3 py-1.5 rounded-lg text-[9px] font-black transition-all ${
+                    systemType === tipo ? 'bg-orange-600 text-white shadow-md' : 'text-slate-400 hover:text-orange-600'
+                  }`}
+                >
+                  {tipo}
+                </button>
+              ))}
+            </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -662,6 +895,59 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
             </div>
         </div>
 
+        {isHybrid && (
+          <div className="mt-6 p-6 bg-orange-50/70 border-2 border-orange-100 rounded-3xl grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="md:col-span-2 lg:col-span-4 flex items-center gap-2">
+              <BatteryCharging className="text-orange-600" size={18} />
+              <span className="text-[10px] font-black text-orange-700 uppercase tracking-[0.2em]">Banco de Baterias (Sistema Híbrido)</span>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Marca Bateria</label>
+              <select
+                value={batteryBrand}
+                onChange={e => setBatteryBrand(e.target.value)}
+                className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
+              >
+                {bateriasPadrao.map(b => <option key={b} value={b}>{b}</option>)}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Capacidade (kWh)</label>
+              <input
+                type="text"
+                value={batteryCapacityKwh}
+                onChange={e => setBatteryCapacityKwh(e.target.value)}
+                className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
+                placeholder="Ex: 5.0"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Quantidade</label>
+              <input
+                type="number"
+                min={1}
+                value={batteryQty}
+                onChange={e => setBatteryQty(Math.max(1, Number(e.target.value) || 1))}
+                className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Valor Baterias (R$)</label>
+              <input
+                type="text"
+                value={formattedBatteryValue}
+                onChange={e => handleCurrencyInput(e.target.value, setBatteryValue, setFormattedBatteryValue)}
+                className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                placeholder="R$ 0,00"
+              />
+            </div>
+          </div>
+        )}
+
         <div className="mt-8 flex flex-col md:flex-row gap-4 items-center">
             <div className="w-full md:w-1/3">
                 <label className="flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase ml-2 mb-1">
@@ -699,6 +985,19 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                   />
               </div>
 
+              {isHybrid && (
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-orange-600 uppercase ml-2 italic">Baterias (Sistema Híbrido)</label>
+                  <input 
+                    type="text" 
+                    value={formattedBatteryValue} 
+                    onChange={e => handleCurrencyInput(e.target.value, setBatteryValue, setFormattedBatteryValue)}
+                    className="w-full p-5 bg-orange-50 border-2 border-orange-100 rounded-2xl text-2xl font-black text-orange-600 outline-none focus:border-orange-500"
+                    placeholder="R$ 0,00"
+                  />
+                </div>
+              )}
+
               <div className="space-y-1">
                   <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 italic">Serviços e Projetos</label>
                   <input 
@@ -717,7 +1016,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                   {[24, 36, 48, 60].map(month => (
                     <div key={month} className="bg-slate-50 p-3 rounded-xl border border-slate-100">
                       <p className="text-[8px] font-black text-slate-400 uppercase">{month} Vezes</p>
-                      <p className="text-sm font-bold text-slate-700">{formatCurrency((kitValue + laborValue) * financingCoeff[month as keyof typeof financingCoeff])}</p>
+                      <p className="text-sm font-bold text-slate-700">{formatCurrency(totalInvest * financingCoeff[month as keyof typeof financingCoeff])}</p>
                     </div>
                   ))}
                 </div>
@@ -726,7 +1025,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
           <div className="bg-orange-600 rounded-[2.5rem] p-10 text-white shadow-2xl flex flex-col justify-center items-center text-center">
               <span className="text-[10px] font-black text-orange-200 uppercase tracking-[0.4em] mb-4">Valor Final Proposta</span>
-              <h2 className="text-5xl font-black leading-none mb-4">{formatCurrency(kitValue + laborValue)}</h2>
+              <h2 className="text-5xl font-black leading-none mb-4">{formatCurrency(totalInvest)}</h2>
               <p className="text-xs text-orange-200 font-bold uppercase tracking-widest">Opções de parcelamento via Banco BV e Santander em até 84x</p>
           </div>
       </div>
