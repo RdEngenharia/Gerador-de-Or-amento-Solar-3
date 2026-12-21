@@ -14,9 +14,23 @@ import {
   RefreshCcw,
   BatteryCharging,
   Droplets,
+  ClipboardList,
 } from 'lucide-react';
-import { CompanyConfig, CompensationUnit, Equipment, SystemType } from '../types';
-import { hspCapitais, inversoresPadrao, paineisPadrao, tiposSistema, bateriasPadrao } from '../lib/constants';
+import {
+  CompanyConfig,
+  CompensationUnit,
+  Equipment,
+  SystemType,
+  StandaloneStructureType,
+} from '../types';
+import {
+  hspCapitais,
+  inversoresPadrao,
+  paineisPadrao,
+  tiposSistema,
+  estruturasAvulso,
+  bateriasPadrao,
+} from '../lib/constants';
 import { jsPDF } from 'jspdf';
 import { Chart, registerables } from 'chart.js';
 import { analyzeEnergyConsumption } from '../services/gemini';
@@ -65,6 +79,26 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [pumpCashValue, setPumpCashValue] = useState(0);
   const [formattedPumpCashValue, setFormattedPumpCashValue] = useState('');
 
+  // --- ESTADOS DE ORÇAMENTO AVULSO (1 FOLHA PDF) ---
+  const [standalonePanelBrand, setStandalonePanelBrand] = useState(paineisPadrao[0]);
+  const [standaloneManualPanel, setStandaloneManualPanel] = useState('');
+  const [standalonePanelQty, setStandalonePanelQty] = useState(8);
+  const [standalonePanelPower, setStandalonePanelPower] = useState('575');
+  const [standalonePanelWarranty, setStandalonePanelWarranty] = useState('10 anos produto / 25 anos eficiência');
+  const [standaloneStructure, setStandaloneStructure] = useState<StandaloneStructureType>('Telhado Metálico');
+  const [standaloneStructureWarranty, setStandaloneStructureWarranty] = useState('5 anos');
+  const [standaloneStructureNotes, setStandaloneStructureNotes] = useState('');
+  const [standaloneCabling, setStandaloneCabling] = useState('Cabo solar 6mm² (vermelho/preto)');
+  const [standaloneCablingWarranty, setStandaloneCablingWarranty] = useState('12 meses / fabricante');
+  const [standaloneLaborWarranty, setStandaloneLaborWarranty] = useState('12 meses');
+  const [standaloneInverterBrand, setStandaloneInverterBrand] = useState(inversoresPadrao[0]);
+  const [standaloneManualInverter, setStandaloneManualInverter] = useState('');
+  const [standaloneInverterPower, setStandaloneInverterPower] = useState('5');
+  const [standaloneInverterWarranty, setStandaloneInverterWarranty] = useState('10 anos');
+  const [standaloneCashValue, setStandaloneCashValue] = useState(0);
+  const [formattedStandaloneCashValue, setFormattedStandaloneCashValue] = useState('');
+  const [standaloneNotes, setStandaloneNotes] = useState('');
+
   // --- PARCELAMENTO NO CARTÃO DE CRÉDITO ---
   const [cardInstallments, setCardInstallments] = useState<number>(1);
   const [cardFeePercent, setCardFeePercent] = useState<number>(0);
@@ -106,10 +140,14 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
   const isHybrid = systemType === 'Híbrido';
   const isPump = systemType === 'Bombeamento Solar';
+  const isStandalone = systemType === 'Avulso';
   const availableSystemTypes = tiposSistema;
+
   const totalInvest = isPump
     ? pumpCashValue
-    : kitValue + laborValue + (isHybrid ? batteryValue : 0);
+    : isStandalone
+      ? standaloneCashValue
+      : kitValue + laborValue + (isHybrid ? batteryValue : 0);
 
   const cardTotalInvest =
     cardInstallments > 1 ? totalInvest * (1 + cardFeePercent / 100) : totalInvest;
@@ -124,7 +162,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
   // --- LÓGICA DE DIMENSIONAMENTO ---
   useEffect(() => {
-    if (isPump) return setCalculatedQtdP(null);
+    if (isPump || isStandalone) return setCalculatedQtdP(null);
     const pot = parseFloat(panelPower.toString() || '0');
     if (pot <= 0) return setCalculatedQtdP(null);
 
@@ -143,7 +181,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
     const kwpNec = totalNec / 30 / (cityHsp * 0.8);
     setCalculatedQtdP(Math.ceil((kwpNec * 1000) / pot));
-  }, [isPump, consumptionType, avgConsumption, monthlyConsumptions, panelPower, cityHsp, compensationUnits]);
+  }, [isPump, isStandalone, consumptionType, avgConsumption, monthlyConsumptions, panelPower, cityHsp, compensationUnits]);
 
   // --- FUNÇÕES DE AUXÍLIO ---
   const formatCurrency = (v: number) =>
@@ -185,6 +223,251 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       ? 'Escopo: O valor do kit já inclui a instalação dos equipamentos. Não estão inclusos materiais como canos, conexões e cabos elétricos, pois cada local exige distâncias diferentes e dependem de medição no campo.'
       : 'Escopo: O orçamento contempla os equipamentos, a instalação e o acompanhamento da homologação conforme condições da proposta. Adequações de padrão de entrada, serviços civis extras ou materiais fora do escopo seguem medição técnica.';
     doc.text(doc.splitTextToSize(text, width), x, y);
+  };
+
+  // --- PDF DE 1 ÚNICA FOLHA (ORÇAMENTO AVULSO ESTILO TABELA) ---
+  const generateStandalonePDF = (doc: jsPDF, theme: [number, number, number]) => {
+    const pageWidth = 210;
+    const margin = 12;
+    const contentWidth = pageWidth - margin * 2;
+    const [r, g, b] = theme;
+    const softTheme: [number, number, number] = [
+      Math.min(255, Math.round(r + (255 - r) * 0.92)),
+      Math.min(255, Math.round(g + (255 - g) * 0.92)),
+      Math.min(255, Math.round(b + (255 - b) * 0.92)),
+    ];
+
+    const finalPanel =
+      standalonePanelBrand === 'Outro'
+        ? standaloneManualPanel.trim() || 'Módulo Solar'
+        : standalonePanelBrand;
+    const finalInv =
+      standaloneInverterBrand === 'Outro'
+        ? standaloneManualInverter.trim() || 'Inversor'
+        : standaloneInverterBrand;
+    const totalKwp = (
+      (Math.max(0, standalonePanelQty) * (parseFloat(standalonePanelPower) || 0)) /
+      1000
+    ).toFixed(2);
+
+    // Cabeçalho
+    doc.setFillColor(...theme);
+    doc.rect(0, 0, pageWidth, 30, 'F');
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(16);
+    doc.setFont(undefined, 'bold');
+    doc.text(companyConfig.razao || 'RD Engenharia', margin, 12);
+
+    doc.setFontSize(7.8);
+    doc.setFont(undefined, 'normal');
+    doc.text(
+      `CNPJ: ${companyConfig.cnpj || '---'}  |  WhatsApp: ${companyConfig.tel || '---'}`,
+      margin,
+      19.5
+    );
+    doc.text('ORÇAMENTO AVULSO — FOLHA ÚNICA (EQUIPAMENTOS E GARANTIAS)', margin, 25.5);
+
+    if (companyConfig.logo) {
+      try {
+        doc.setFillColor(255, 255, 255);
+        doc.roundedRect(166, 3.5, 32, 23, 2, 2, 'F');
+        const props = doc.getImageProperties(companyConfig.logo);
+        const ratio = Math.min(28 / props.width, 19 / props.height);
+        const w = props.width * ratio;
+        const h = props.height * ratio;
+        doc.addImage(
+          companyConfig.logo,
+          getImageFormat(companyConfig.logo),
+          166 + (32 - w) / 2,
+          3.5 + (23 - h) / 2,
+          w,
+          h
+        );
+      } catch {}
+    }
+
+    // Dados do Cliente
+    let y = 38;
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(margin, y, contentWidth, 23, 2, 2, 'FD');
+
+    doc.setTextColor(15, 23, 42);
+    doc.setFontSize(8.5);
+    doc.setFont(undefined, 'bold');
+    doc.text(`Cliente: ${clientName || 'Não identificado'}`, margin + 4, y + 7);
+    doc.text(`CPF/CNPJ: ${clientDoc || '---'}`, margin + 115, y + 7);
+
+    doc.setFont(undefined, 'normal');
+    doc.setFontSize(8);
+    doc.text(`Endereço: ${clientAddress || '---'}`, margin + 4, y + 14);
+    doc.text(
+      `Data: ${new Date(quoteDate).toLocaleDateString('pt-BR')}  |  Potência Estimada: ${totalKwp} kWp`,
+      margin + 4,
+      y + 20
+    );
+
+    // Tabela de Itens e Garantias
+    y += 30;
+    const cols = [
+      { label: 'ITEM', w: 34 },
+      { label: 'ESPECIFICAÇÃO TÉCNICA', w: 72 },
+      { label: 'QTD', w: 16 },
+      { label: 'GARANTIA', w: contentWidth - (34 + 72 + 16) },
+    ];
+
+    const rows: Array<[string, string, string, string]> = [
+      [
+        'Placa Solar',
+        `${finalPanel} — ${standalonePanelPower || '---'} Wp`,
+        `${standalonePanelQty} un`,
+        standalonePanelWarranty || 'Conforme fabricante',
+      ],
+      [
+        'Inversor',
+        `${finalInv} — ${standaloneInverterPower || '---'} kW`,
+        '1 un',
+        standaloneInverterWarranty || 'Conforme fabricante',
+      ],
+      [
+        'Estrutura Fixação',
+        standaloneStructureNotes
+          ? `${standaloneStructure} (${standaloneStructureNotes})`
+          : standaloneStructure,
+        '1 conj',
+        standaloneStructureWarranty || 'Conforme fabricante',
+      ],
+       [
+        'Cabeamento Solar',
+        standaloneCabling || 'Cabo solar dedicado',
+        '1 lote',
+        standaloneCablingWarranty || 'Conforme fabricante',
+      ],
+      [
+        'Instalação / Mão de Obra',
+        'Execução e comissionamento (se aplicável)',
+        '1 serv',
+        standaloneLaborWarranty || '12 meses',
+      ],
+    ];
+
+    const headerH = 8.5;
+    doc.setFillColor(...theme);
+    doc.rect(margin, y, contentWidth, headerH, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(7.8);
+    doc.setFont(undefined, 'bold');
+
+    let cx = margin;
+    cols.forEach((c) => {
+      doc.text(c.label, cx + 2.5, y + 5.6);
+      cx += c.w;
+    });
+
+    y += headerH;
+
+    doc.setFontSize(7.8);
+    rows.forEach((row, idx) => {
+      const wrappedSpec = doc.splitTextToSize(row[1], cols[1].w - 5);
+      const wrappedWar = doc.splitTextToSize(row[3], cols[3].w - 5);
+      const lineCount = Math.max(wrappedSpec.length, wrappedWar.length, 1);
+      const rowH = Math.max(12, lineCount * 4.2 + 5);
+
+      doc.setFillColor(idx % 2 === 0 ? 255 : 248, idx % 2 === 0 ? 255 : 250, idx % 2 === 0 ? 252 : 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.rect(margin, y, contentWidth, rowH, 'FD');
+
+      let rx = margin;
+      cols.forEach((c, cIdx) => {
+        if (cIdx < cols.length - 1) {
+          doc.line(rx + c.w, y, rx + c.w, y + rowH);
+        }
+        doc.setTextColor(cIdx === 0 ? 15 : 51, cIdx === 0 ? 23 : 65, cIdx === 0 ? 42 : 85);
+        doc.setFont(undefined, cIdx === 0 || cIdx === 2 ? 'bold' : 'normal');
+
+        if (cIdx === 1) {
+          doc.text(wrappedSpec, rx + 2.5, y + 5.2);
+        } else if (cIdx === 3) {
+          doc.text(wrappedWar, rx + 2.5, y + 5.2);
+        } else if (cIdx === 2) {
+          doc.text(row[cIdx], rx + c.w / 2, y + 6.8, { align: 'center' });
+        } else {
+          doc.text(row[cIdx], rx + 2.5, y + 6.8);
+        }
+        rx += c.w;
+      });
+
+      y += rowH;
+    });
+
+    // Observações adicionais (se houver)
+    if (standaloneNotes.trim()) {
+      y += 6;
+      const obsLines = doc.splitTextToSize(standaloneNotes.trim(), contentWidth - 8);
+      const obsH = Math.max(14, obsLines.length * 4.2 + 7);
+      doc.setFillColor(...softTheme);
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(margin, y, contentWidth, obsH, 2, 2, 'FD');
+      doc.setTextColor(30, 41, 59);
+      doc.setFontSize(7.6);
+      doc.setFont(undefined, 'bold');
+      doc.text('Observações:', margin + 4, y + 5.5);
+      doc.setFont(undefined, 'normal');
+      doc.text(obsLines, margin + 4, y + 10.5);
+      y += obsH;
+    }
+
+    // Quadro Financeiro
+    y += 8;
+    doc.setFillColor(...theme);
+    doc.roundedRect(margin, y, contentWidth, 18, 2.5, 2.5, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(12.5);
+    doc.setFont(undefined, 'bold');
+    doc.text(`VALOR TOTAL À VISTA: ${formatCurrency(totalInvest)}`, margin + 5, y + 11.5);
+
+    y += 23;
+    if (cardInstallments > 1) {
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(margin, y, contentWidth, 11, 2, 2, 'FD');
+      doc.setTextColor(30, 41, 59);
+      doc.setFontSize(8.8);
+      doc.setFont(undefined, 'bold');
+      doc.text(
+        `Cartão de Crédito: ${cardInstallments}x de ${formatCurrency(cardInstallmentValue)} (Total estimado: ${formatCurrency(cardTotalInvest)})`,
+        margin + 4,
+        y + 7.2
+      );
+      y += 16;
+    }
+
+    // Garantias e Condições
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(margin, y, contentWidth, 34, 2, 2, 'FD');
+    doc.setTextColor(...theme);
+    doc.setFontSize(8.5);
+    doc.setFont(undefined, 'bold');
+    doc.text('GARANTIAS E CONDIÇÕES DO ORÇAMENTO AVULSO', margin + 4, y + 6.5);
+
+    doc.setTextColor(71, 85, 105);
+    doc.setFontSize(7.6);
+    doc.setFont(undefined, 'normal');
+    const legalText =
+      'As garantias dos equipamentos seguem os prazos e condições dos respectivos fabricantes mediante nota fiscal e instalação conforme normas técnicas. Orçamento avulso válido por 7 dias, sujeito à disponibilidade de estoque. Itens não listados na tabela acima não estão inclusos.';
+    doc.text(doc.splitTextToSize(legalText, contentWidth - 8), margin + 4, y + 13);
+
+    doc.setTextColor(100, 116, 139);
+    doc.setFontSize(7.2);
+    doc.text(
+      `${companyConfig.razao || 'RD Engenharia'}  •  ${companyConfig.tel || ''}`,
+      margin + 4,
+      286
+    );
+
+    doc.save(`Orcamento_Avulso_${clientName || 'RD_Solar'}.pdf`);
   };
 
   // --- PÁGINA 1: APRESENTAÇÃO DA EMPRESA (ON-GRID / HÍBRIDO) ---
@@ -663,6 +946,11 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       const doc = new jsPDF();
       const theme = hexToRgb(companyConfig.themeColor);
 
+      if (isStandalone) {
+        generateStandalonePDF(doc, theme);
+        return;
+      }
+
       if (isPump) {
         drawPumpPresentationPage(doc, theme, companyConfig);
         doc.addPage();
@@ -1092,9 +1380,19 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100 space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 uppercase tracking-[0.2em]">
           <div className="flex items-center gap-2">
-            {isPump ? <Droplets className="text-orange-600" size={18} /> : <HardHat className="text-orange-600" size={18} />}
+            {isPump ? (
+              <Droplets className="text-orange-600" size={18} />
+            ) : isStandalone ? (
+              <ClipboardList className="text-orange-600" size={18} />
+            ) : (
+              <HardHat className="text-orange-600" size={18} />
+            )}
             <span className="text-[10px] font-black text-slate-400">
-              {isPump ? 'Bombeamento Solar' : 'Engenharia e Equipamentos'}
+              {isPump
+                ? 'Bombeamento Solar'
+                : isStandalone
+                  ? 'Orçamento Avulso (1 Folha PDF)'
+                  : 'Engenharia e Equipamentos'}
             </span>
           </div>
 
@@ -1114,7 +1412,258 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
           </div>
         </div>
 
-        {isPump ? (
+        {isStandalone ? (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Placa Solar — Marca</label>
+                <select
+                  value={standalonePanelBrand}
+                  onChange={(e) => setStandalonePanelBrand(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                >
+                  {paineisPadrao.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {standalonePanelBrand === 'Outro' && (
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Marca Manual da Placa</label>
+                  <input
+                    type="text"
+                    value={standaloneManualPanel}
+                    onChange={(e) => setStandaloneManualPanel(e.target.value)}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                    placeholder="Ex: Tier 1 N-Type"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Quantidade de Placas</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={standalonePanelQty}
+                  onChange={(e) => setStandalonePanelQty(Math.max(1, Number(e.target.value) || 1))}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Potência da Placa (Wp)</label>
+                <input
+                  type="text"
+                  value={standalonePanelPower}
+                  onChange={(e) => setStandalonePanelPower(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: 575"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia Placa Solar</label>
+                <input
+                  type="text"
+                  value={standalonePanelWarranty}
+                  onChange={(e) => setStandalonePanelWarranty(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: 10 anos produto / 25 anos eficiência"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Inversor — Marca</label>
+                <select
+                  value={standaloneInverterBrand}
+                  onChange={(e) => setStandaloneInverterBrand(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                >
+                  {inversoresPadrao.map((i) => (
+                    <option key={i} value={i}>
+                      {i}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {standaloneInverterBrand === 'Outro' && (
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Marca Manual do Inversor</label>
+                  <input
+                    type="text"
+                    value={standaloneManualInverter}
+                    onChange={(e) => setStandaloneManualInverter(e.target.value)}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                    placeholder="Ex: Sofar"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Potência Inversor (kW)</label>
+                <input
+                  type="text"
+                  value={standaloneInverterPower}
+                  onChange={(e) => setStandaloneInverterPower(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: 5"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia Inversor</label>
+                <input
+                  type="text"
+                  value={standaloneInverterWarranty}
+                  onChange={(e) => setStandaloneInverterWarranty(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: 10 anos"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Estrutura de Fixação</label>
+                <select
+                  value={standaloneStructure}
+                  onChange={(e) => setStandaloneStructure(e.target.value as StandaloneStructureType)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                >
+                  {estruturasAvulso.map((est) => (
+                    <option key={est} value={est}>
+                      {est}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia Estrutura</label>
+                <input
+                  type="text"
+                  value={standaloneStructureWarranty}
+                  onChange={(e) => setStandaloneStructureWarranty(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: 5 anos"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Detalhe da Estrutura (Opcional)</label>
+                <input
+                  type="text"
+                  value={standaloneStructureNotes}
+                  onChange={(e) => setStandaloneStructureNotes(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: Perfil alumínio / trilho duplo"
+                />
+              </div>
+
+              <div className="md:col-span-2 space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cabeamento Solar</label>
+                <input
+                  type="text"
+                  value={standaloneCabling}
+                  onChange={(e) => setStandaloneCabling(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: Cabo solar 6mm² (100m vermelho + 100m preto)"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia Cabeamento</label>
+                <input
+                  type="text"
+                  value={standaloneCablingWarranty}
+                  onChange={(e) => setStandaloneCablingWarranty(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: 12 meses / fabricante"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia Instalação</label>
+                <input
+                  type="text"
+                  value={standaloneLaborWarranty}
+                  onChange={(e) => setStandaloneLaborWarranty(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: 12 meses"
+                />
+              </div>
+
+              <div className="md:col-span-2 lg:col-span-3 space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Observações no PDF (Opcional)</label>
+                <input
+                  type="text"
+                  value={standaloneNotes}
+                  onChange={(e) => setStandaloneNotes(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: Retirada no depósito ou entrega combinada"
+                />
+              </div>
+
+              <div className="md:col-span-2 lg:col-span-3 space-y-1">
+                <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">
+                  Valor Total à Vista (Orçamento Avulso)
+                </label>
+                <input
+                  type="text"
+                  value={formattedStandaloneCashValue}
+                  onChange={(e) =>
+                    handleCurrencyInput(e.target.value, setStandaloneCashValue, setFormattedStandaloneCashValue)
+                  }
+                  className="w-full p-5 bg-orange-50 border-2 border-orange-100 rounded-2xl text-2xl font-black text-orange-600 outline-none focus:border-orange-500"
+                  placeholder="R$ 0,00"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cartão de Crédito (Parcelas)</label>
+                <select
+                  value={cardInstallments}
+                  onChange={(e) => setCardInstallments(Number(e.target.value))}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                >
+                  <option value={1}>À vista / 1x</option>
+                  {[2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
+                    <option key={n} value={n}>
+                      {n}x no cartão
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Acréscimo / Encargos Estimados (%)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min={0}
+                  value={cardFeePercent}
+                  onChange={(e) => setCardFeePercent(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Simulação Cartão</label>
+                <div className="w-full p-4 bg-slate-900 text-white rounded-2xl font-black text-sm flex items-center justify-between">
+                  <span>{cardInstallments > 1 ? `${cardInstallments}x` : 'À vista'}</span>
+                  <span>
+                    {cardInstallments > 1
+                      ? `${formatCurrency(cardInstallmentValue)}/mês`
+                      : formatCurrency(totalInvest)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : isPump ? (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               <div className="space-y-1">
@@ -1849,10 +2398,12 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         )}
       </div>
 
-      {isPump && (
+      {(isPump || isStandalone) && (
         <div className="bg-orange-600 rounded-[2.5rem] p-10 text-white shadow-2xl flex flex-col justify-center items-center text-center">
           <span className="text-[10px] font-black text-orange-200 uppercase tracking-[0.4em] mb-4">
-            Valor Total à Vista — Bombeamento Solar
+            {isStandalone
+              ? 'Valor Total à Vista — Orçamento Avulso'
+              : 'Valor Total à Vista — Bombeamento Solar'}
           </span>
           <h2 className="text-5xl font-black leading-none mb-4">{formatCurrency(totalInvest)}</h2>
           {cardInstallments > 1 && (
@@ -1861,7 +2412,15 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
             </p>
           )}
           <p className="text-xs text-orange-200 font-bold uppercase tracking-widest">
-            {pumpBrand} {pumpPower} • {pumpPanelBrand} {pumpPanelPower}Wp • Inclui instalação
+            {isStandalone
+              ? `${standalonePanelQty}x ${
+                  standalonePanelBrand === 'Outro' ? standaloneManualPanel || 'Placa' : standalonePanelBrand
+                } ${standalonePanelPower}Wp • ${
+                  standaloneInverterBrand === 'Outro'
+                    ? standaloneManualInverter || 'Inversor'
+                    : standaloneInverterBrand
+                } ${standaloneInverterPower}kW • ${standaloneStructure}`
+              : `${pumpBrand} ${pumpPower} • ${pumpPanelBrand} ${pumpPanelPower}Wp • Inclui instalação`}
           </p>
         </div>
       )}
