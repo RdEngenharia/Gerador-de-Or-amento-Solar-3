@@ -3,13 +3,8 @@ import { Chart } from 'chart.js';
 import { CompanyConfig, CompensationUnit, SystemType } from '../types';
 import { PumpFormData } from '../components/PumpFieldsSection';
 
-export type CompanyConfigWithPump = CompanyConfig & {
-  pumpKitImage?: string;
-  pumpImage?: string;
-};
-
 export interface GenerateProposalPdfParams {
-  companyConfig: CompanyConfigWithPump;
+  companyConfig: CompanyConfig;
   systemType: SystemType;
   clientName: string;
   clientDoc: string;
@@ -68,7 +63,7 @@ const drawScopeNote = (doc: jsPDF, x: number, y: number, width: number) => {
   doc.text(doc.splitTextToSize(text, width), x, y);
 };
 
-const drawPresentationPage = (doc: jsPDF, theme: [number, number, number], config: CompanyConfigWithPump) => {
+const drawPresentationPage = (doc: jsPDF, theme: [number, number, number], config: CompanyConfig) => {
   const pageWidth = 210;
   const pageHeight = 297;
   const margin = 15;
@@ -286,7 +281,7 @@ const drawPresentationPage = (doc: jsPDF, theme: [number, number, number], confi
   );
 };
 
-const drawPumpPresentationPage = (doc: jsPDF, theme: [number, number, number], config: CompanyConfigWithPump) => {
+const drawPumpPresentationPage = (doc: jsPDF, theme: [number, number, number], config: CompanyConfig) => {
   const pageWidth = 210;
   const pageHeight = 297;
   const margin = 15;
