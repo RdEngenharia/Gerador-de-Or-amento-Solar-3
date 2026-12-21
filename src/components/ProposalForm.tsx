@@ -720,22 +720,23 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         doc.setFont(undefined, 'bold');
         doc.text(`VALOR TOTAL À VISTA: ${formatCurrency(totalInvest)}`, 25, y + 11.5);
 
+        // Avança após a barra verde (y + 18) com margem limpa antes do cartão ou do escopo
+        y += 28;
         if (cardInstallments > 1) {
-          y += 23;
           doc.setTextColor(30, 41, 59);
           doc.setFontSize(9.8);
           doc.setFont(undefined, 'bold');
-          doc.text(
+          const cardLines = doc.splitTextToSize(
             `Cartão de Crédito: ${cardInstallments}x de ${formatCurrency(cardInstallmentValue)} (Total estimado: ${formatCurrency(cardTotalInvest)})`,
-            15,
-            y
+            180
           );
+          doc.text(cardLines, 15, y);
+          y += cardLines.length * 5.2 + 9;
         }
 
-        y += 14;
         drawScopeNote(doc, 15, y, 180);
 
-        y += 18;
+        y += 20;
         doc.setTextColor(100, 116, 139);
         doc.setFontSize(8);
         doc.text('* Orçamento válido por 7 dias. Sujeito à disponibilidade de estoque do fornecedor.', 15, y);
