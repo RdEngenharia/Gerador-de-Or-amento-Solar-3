@@ -15,14 +15,14 @@ import {
   BatteryCharging,
   Droplets,
 } from 'lucide-react';
-import { CompensationUnit, SystemType } from '../types';
+import { CompanyConfig, CompensationUnit, SystemType } from '../types';
 import { hspCapitais, inversoresPadrao, paineisPadrao, tiposSistema, bateriasPadrao } from '../lib/constants';
 import { analyzeEnergyConsumption } from '../services/gemini';
 import PumpFieldsSection, { PumpFormData } from './PumpFieldsSection';
-import { generateProposalPDF, CompanyConfigWithPump } from '../lib/proposalPdf';
+import { generateProposalPDF } from '../lib/proposalPdf';
 
 interface ProposalFormProps {
-  companyConfig: CompanyConfigWithPump;
+  companyConfig: CompanyConfig;
 }
 
 export default function ProposalForm({ companyConfig }: ProposalFormProps) {
