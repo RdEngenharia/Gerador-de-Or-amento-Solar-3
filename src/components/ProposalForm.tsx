@@ -91,13 +91,14 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [standalonePanelPrice, setStandalonePanelPrice] = useState(0);
   const [formattedStandalonePanelPrice, setFormattedStandalonePanelPrice] = useState('');
 
-  const [includeStandaloneInverter, setIncludeStandaloneInverter] = useState(true);
+ const [includeStandaloneInverter, setIncludeStandaloneInverter] = useState(true);
+  const [standaloneInverterQty, setStandaloneInverterQty] = useState(1);
   const [standaloneInverterBrand, setStandaloneInverterBrand] = useState(inversoresPadrao[0]);
   const [standaloneManualInverter, setStandaloneManualInverter] = useState('');
   const [standaloneInverterPower, setStandaloneInverterPower] = useState('5');
   const [standaloneInverterWarranty, setStandaloneInverterWarranty] = useState('10 anos');
   const [standaloneInverterPrice, setStandaloneInverterPrice] = useState(0);
-  const [formattedStandaloneInverterPrice, setFormattedStandaloneInverterPrice] = useState('');
+  const [formattedStandaloneInverterPrice, setFormattedStandaloneInverterPrice] = useState(''); 
 
   const [includeStandaloneStructure, setIncludeStandaloneStructure] = useState(true);
   const [standaloneStructure, setStandaloneStructure] = useState<StandaloneStructureType>('Telhado Metálico');
@@ -177,13 +178,13 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const formatCurrency = (v: number) =>
     v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-  const standaloneItemsSum =
-    (includeStandalonePanel ? standalonePanelPrice : 0) +
-    (includeStandaloneInverter ? standaloneInverterPrice : 0) +
+ const standaloneItemsSum =
+    (includeStandalonePanel ? standalonePanelPrice * Math.max(1, standalonePanelQty) : 0) +
+    (includeStandaloneInverter ? standaloneInverterPrice * Math.max(1, standaloneInverterQty) : 0) +
     (includeStandaloneStructure ? standaloneStructurePrice : 0) +
     (includeStandaloneCabling ? standaloneCablingPrice : 0) +
-    (includeStringBoxCC ? stringBoxCCPrice : 0) +
-    (includeStringBoxCA ? stringBoxCAPrice : 0);
+    (includeStringBoxCC ? stringBoxCCPrice * Math.max(1, stringBoxCCQty) : 0) +
+    (includeStringBoxCA ? stringBoxCAPrice * Math.max(1, stringBoxCAQty) : 0);
 
   const hasStandaloneItemPrices = standaloneItemsSum > 0;
 
@@ -376,18 +377,22 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
           `${finalPanel} — ${standalonePanelPower || '---'} Wp`,
           `${Math.max(1, standalonePanelQty)} un`,
           standalonePanelWarranty || 'Conforme fabricante',
-          standalonePanelPrice > 0 ? formatCurrency(standalonePanelPrice) : '—',
+         standalonePanelPrice > 0
+            ? formatCurrency(standalonePanelPrice * Math.max(1, standalonePanelQty))
+            : '—', 
         ],
       });
     }
     if (includeStandaloneInverter) {
+      const invQty = Math.max(1, standaloneInverterQty);
+      const isMicro = finalInv.toLowerCase().includes('micro');
       rows.push({
         cells: [
-          'Inversor',
+          isMicro ? 'Microinversor' : 'Inversor',
           `${finalInv} — ${standaloneInverterPower || '---'} kW`,
-          '1 un',
+          `${invQty} un`,
           standaloneInverterWarranty || 'Conforme fabricante',
-          standaloneInverterPrice > 0 ? formatCurrency(standaloneInverterPrice) : '—',
+          standaloneInverterPrice > 0 ? formatCurrency(standaloneInverterPrice * invQty) : '—',
         ],
       });
     }
@@ -1656,6 +1661,17 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                     </select>
                   </div>
 
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Qtd Inversor / Micro</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={standaloneInverterQty}
+                      onChange={(e) => setStandaloneInverterQty(Math.max(1, Number(e.target.value) || 1))}
+                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                    />
+                  </div>
+
                   {standaloneInverterBrand === 'Outro' && (
                     <div className="space-y-1">
                       <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Marca Manual do Inversor</label>
@@ -1664,7 +1680,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                         value={standaloneManualInverter}
                         onChange={(e) => setStandaloneManualInverter(e.target.value)}
                         className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                        placeholder="Ex: Sofar"
+                        placeholder="Ex: Microinversor Hoymiles / APsystems"
                       />
                     </div>
                   )}
@@ -2736,8 +2752,8 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                   includeStandalonePanel
                     ? `${standalonePanelQty}x ${standalonePanelBrand === 'Outro' ? standaloneManualPanel || 'Placa' : standalonePanelBrand} ${standalonePanelPower}Wp`
                     : null,
-                  includeStandaloneInverter
-                    ? `${standaloneInverterBrand === 'Outro' ? standaloneManualInverter || 'Inversor' : standaloneInverterBrand} ${standaloneInverterPower}kW`
+                 includeStandaloneInverter
+                    ? `${Math.max(1, standaloneInverterQty)}x ${standaloneInverterBrand === 'Outro' ? standaloneManualInverter || 'Inversor' : standaloneInverterBrand} ${standaloneInverterPower}kW`
                     : null,
                   includeStandaloneStructure ? standaloneStructure : null,
                   includeStandaloneCabling ? 'Cabeamento' : null,
