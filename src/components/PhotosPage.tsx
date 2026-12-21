@@ -168,7 +168,7 @@ export default function PhotosPage({ config, onUpdate }: PhotosPageProps) {
   };
 
  const singleCards: Array<{
-    field: 'timelineImage' | 'warrantyImage' | 'logo' | 'panelImage' | 'inverterImage' | 'batteryImage';
+    field: 'coverImage' | 'pumpCoverImage' | 'timelineImage' | 'warrantyImage' | 'logo' | 'panelImage' | 'inverterImage' | 'batteryImage',
     title: string;
     subtitle: string;
     value?: string;
@@ -180,10 +180,16 @@ export default function PhotosPage({ config, onUpdate }: PhotosPageProps) {
       value: config.timelineImage,
     },
     {
-      field: 'warrantyImage',
+     field: 'warrantyImage',
       title: 'Garantias (1ª Folha)',
       subtitle: 'Arte ~180×30 mm (substitui os cards de garantias)',
       value: config.warrantyImage,
+    },
+    {
+      field: 'pumpCoverImage',
+      title: 'Capa Bombeamento (1ª Folha)',
+      subtitle: 'Arte opcional para o topo da 1ª folha no modo Bombeamento Solar',
+      value: config.pumpCoverImage,
     },
     {
       field: 'logo',
