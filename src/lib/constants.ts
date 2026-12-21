@@ -12,7 +12,7 @@ export const hspCapitais = [
 
 export const inversoresPadrao = ["Solis", "Huawei", "Deye", "Auxsol", "FoxEss", "Hoymiles", "Growatt", "Fronius", "Sungrow", "LuxPower"];
 export const paineisPadrao = ["Honor Solar", "Astronergy", "Gokin", "Osda", "JA Solar", "Risen", "Canadian", "Jinko", "Maxeon", "Ronma", "Longi", "DMEGC"];
-export const tiposSistema = ["On-Grid", "Híbrido", "Off-Grid"] as const;
+export const tiposSistema = ["On-Grid", "Híbrido", "Bombeamento Solar"] as const;
 export const bateriasPadrao = [
   "UniPower",
   "Pylontech",
