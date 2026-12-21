@@ -1867,3 +1867,4 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       </div>
     </div>
   );
+  {
