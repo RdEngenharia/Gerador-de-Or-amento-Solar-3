@@ -13,6 +13,7 @@ import {
   Sparkles,
   RefreshCcw,
   BatteryCharging,
+  Droplets,
 } from 'lucide-react';
 import { CompanyConfig, CompensationUnit, Equipment, SystemType } from '../types';
 import { hspCapitais, inversoresPadrao, paineisPadrao, tiposSistema, bateriasPadrao } from '../lib/constants';
@@ -54,6 +55,16 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [panelWarranty, setPanelWarranty] = useState('12');
   const [manualEquipment, setManualEquipment] = useState<Equipment[]>([]);
 
+  // --- ESTADOS DE BOMBEAMENTO SOLAR ---
+  const [pumpPanelBrand, setPumpPanelBrand] = useState(paineisPadrao[0]);
+  const [pumpPanelPower, setPumpPanelPower] = useState('575');
+  const [pumpBrand, setPumpBrand] = useState('Fortlev');
+  const [pumpPower, setPumpPower] = useState('750 W');
+  const [pumpHeadMeters, setPumpHeadMeters] = useState('');
+  const [dailyWaterLiters, setDailyWaterLiters] = useState('');
+  const [pumpCashValue, setPumpCashValue] = useState(0);
+  const [formattedPumpCashValue, setFormattedPumpCashValue] = useState('');
+
   // --- SELEÇÃO PRÉVIA DE FOTO ATIVA (INVERSOR / BATERIA) ---
   const inverterGallery = (companyConfig.inverterGallery || []).slice(0, 6);
   const batteryGallery = (companyConfig.batteryGallery || []).slice(0, 6);
@@ -90,8 +101,11 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [formattedLaborValue, setFormattedLaborValue] = useState('');
 
   const isHybrid = systemType === 'Híbrido';
-  const availableSystemTypes = tiposSistema.filter((tipo) => tipo !== 'Off-Grid');
-  const totalInvest = kitValue + laborValue + (isHybrid ? batteryValue : 0);
+  const isPump = systemType === 'Bombeamento Solar';
+  const availableSystemTypes = tiposSistema;
+  const totalInvest = isPump
+    ? pumpCashValue
+    : kitValue + laborValue + (isHybrid ? batteryValue : 0);
 
   const financingCoeff = { 24: 0.076, 36: 0.059, 48: 0.051, 60: 0.034 };
 
@@ -102,6 +116,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
   // --- LÓGICA DE DIMENSIONAMENTO ---
   useEffect(() => {
+    if (isPump) return setCalculatedQtdP(null);
     const pot = parseFloat(panelPower.toString() || '0');
     if (pot <= 0) return setCalculatedQtdP(null);
 
@@ -120,7 +135,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
     const kwpNec = totalNec / 30 / (cityHsp * 0.8);
     setCalculatedQtdP(Math.ceil((kwpNec * 1000) / pot));
-  }, [consumptionType, avgConsumption, monthlyConsumptions, panelPower, cityHsp, compensationUnits]);
+  }, [isPump, consumptionType, avgConsumption, monthlyConsumptions, panelPower, cityHsp, compensationUnits]);
 
   // --- FUNÇÕES DE AUXÍLIO ---
   const formatCurrency = (v: number) =>
@@ -148,7 +163,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const getImageFormat = (dataUrl: string): 'JPEG' | 'PNG' =>
     dataUrl.includes('image/jpeg') || dataUrl.includes('image/jpg') ? 'JPEG' : 'PNG';
 
-  // --- PÁGINA 1: APRESENTAÇÃO DA EMPRESA ---
+  // --- PÁGINA 1: APRESENTAÇÃO DA EMPRESA (ON-GRID / HÍBRIDO) ---
   const drawPresentationPage = (
     doc: jsPDF,
     theme: [number, number, number],
@@ -177,9 +192,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
     if (config.coverImage && config.coverImage.startsWith('data:image/')) {
       try {
-        const bannerW = pageWidth;
-        const bannerH = 42;
-        doc.addImage(config.coverImage, getImageFormat(config.coverImage), 0, 0, bannerW, bannerH);
+        doc.addImage(config.coverImage, getImageFormat(config.coverImage), 0, 0, pageWidth, 42);
       } catch {
         doc.setFillColor(...theme);
         doc.rect(0, 0, pageWidth, 42, 'F');
@@ -312,9 +325,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     if (config.timelineImage && config.timelineImage.startsWith('data:image/')) {
       try {
         doc.addImage(config.timelineImage, getImageFormat(config.timelineImage), margin, y, contentWidth, stepH);
-      } catch {
-        // Se a imagem falhar, não trava a página
-      }
+      } catch {}
     } else {
       steps.forEach((item, i) => {
         const x = margin + i * (stepW + arrowGap);
@@ -400,9 +411,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     if (config.warrantyImage && config.warrantyImage.startsWith('data:image/')) {
       try {
         doc.addImage(config.warrantyImage, getImageFormat(config.warrantyImage), margin, y, contentWidth, wCardH);
-      } catch {
-        // Se a imagem falhar, não trava a página
-      }
+      } catch {}
     } else {
       warranties.forEach((item, i) => {
         const x = margin + i * (wCardW + wGap);
@@ -448,12 +457,260 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     );
   };
 
+  // --- PÁGINA 1: APRESENTAÇÃO BOMBEAMENTO SOLAR ---
+  const drawPumpPresentationPage = (
+    doc: jsPDF,
+    theme: [number, number, number],
+    config: CompanyConfig
+  ) => {
+    const pageWidth = 210;
+    const pageHeight = 297;
+    const margin = 15;
+    const contentWidth = pageWidth - margin * 2;
+    const [r, g, b] = theme;
+    const darkTheme: [number, number, number] = [
+      Math.max(0, Math.round(r * 0.72)),
+      Math.max(0, Math.round(g * 0.72)),
+      Math.max(0, Math.round(b * 0.72)),
+    ];
+    const softTheme: [number, number, number] = [
+      Math.min(255, Math.round(r + (255 - r) * 0.92)),
+      Math.min(255, Math.round(g + (255 - g) * 0.92)),
+      Math.min(255, Math.round(b + (255 - b) * 0.92)),
+    ];
+
+    const cover = config.pumpCoverImage || config.coverImage;
+    if (cover && cover.startsWith('data:image/')) {
+      try {
+        doc.addImage(cover, getImageFormat(cover), 0, 0, pageWidth, 42);
+      } catch {
+        doc.setFillColor(...theme);
+        doc.rect(0, 0, pageWidth, 42, 'F');
+      }
+    } else {
+      doc.setFillColor(...theme);
+      doc.rect(0, 0, pageWidth, 42, 'F');
+      doc.setFillColor(...darkTheme);
+      doc.rect(0, 39, pageWidth, 3, 'F');
+
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(20);
+      doc.setFont(undefined, 'bold');
+      doc.text(config.razao || 'RD Engenharia', margin, 17);
+
+      doc.setFontSize(9.5);
+      doc.setFont(undefined, 'normal');
+      doc.text('Bombeamento Solar para o Campo', margin, 26);
+
+      doc.setFontSize(8.2);
+      doc.text('Captação e transferência de água direto com energia do sol.', margin, 33.5);
+    }
+
+    let y = 55;
+    doc.setTextColor(30, 41, 59);
+    doc.setFontSize(14.5);
+    doc.setFont(undefined, 'bold');
+    doc.text('Água no campo sem depender da rede elétrica', margin, y);
+
+    y += 6.5;
+    doc.setTextColor(71, 85, 105);
+    doc.setFontSize(9.2);
+    doc.setFont(undefined, 'normal');
+    const intro =
+      'O sistema de bombeamento solar aciona a bomba diretamente pelos módulos fotovoltaicos durante o dia, reduzindo custos operacionais e eliminando a necessidade de concessionária próxima ou banco de baterias.';
+    const introLines = doc.splitTextToSize(intro, contentWidth);
+    doc.text(introLines, margin, y);
+    y += introLines.length * 4.6 + 7;
+
+    const benefits = [
+      {
+        title: 'Independência energética',
+        text: 'Ideal para áreas rurais, sítios e poços distantes da rede elétrica.',
+      },
+      {
+        title: 'Sem baterias complexas',
+        text: 'Operação direta com o sol, reduzindo manutenção e troca de insumos.',
+      },
+      {
+        title: 'Economia operacional',
+        text: 'Dispensa gastos recorrentes com energia da rede ou combustível de gerador.',
+      },
+      {
+        title: 'Uso versátil',
+        text: 'Atende bebedouros, reservatórios, irrigação e abastecimento da propriedade.',
+      },
+    ];
+
+    const gap = 6.5;
+    const cardW = (contentWidth - gap) / 2;
+    const cardH = 30;
+
+    benefits.forEach((card, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const x = margin + col * (cardW + gap);
+      const cy = y + row * (cardH + gap);
+
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(226, 232, 240);
+      doc.roundedRect(x, cy, cardW, cardH, 3, 3, 'FD');
+
+      doc.setFillColor(...theme);
+      doc.rect(x, cy, 3, cardH, 'F');
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFontSize(9.8);
+      doc.setFont(undefined, 'bold');
+      doc.text(card.title, x + 6.5, cy + 8.5);
+
+      doc.setTextColor(71, 85, 105);
+      doc.setFontSize(8.2);
+      doc.setFont(undefined, 'normal');
+      doc.text(doc.splitTextToSize(card.text, cardW - 11), x + 6.5, cy + 15.5);
+    });
+
+    y += cardH * 2 + gap + 10;
+
+    doc.setTextColor(30, 41, 59);
+    doc.setFontSize(12.5);
+    doc.setFont(undefined, 'bold');
+    doc.text('Dúvidas frequentes (FAQ)', margin, y);
+    y += 6;
+
+    const faqs = [
+      {
+        q: 'Como o sistema funciona sem energia da rede?',
+        a: 'Os painéis solares alimentam o controlador/bomba durante as horas de sol, recalcando a água para caixa d’água ou reservatório.',
+      },
+      {
+        q: 'E nos dias nublados ou à noite?',
+        a: 'A vazão acompanha a radiação solar do dia; por isso, recomenda-se dimensionar reservatório com autonomia para o consumo diário.',
+      },
+      {
+        q: 'Quais dados definem o kit correto?',
+        a: 'Altura manométrica total (profundidade + desnível + perdas), volume diário desejado (L/dia) e potência de placa/bomba.',
+      },
+      {
+        q: 'Qual a manutenção necessária?',
+        a: 'Limpeza periódica dos módulos, verificação das conexões elétricas e acompanhamento do nível do reservatório.',
+      },
+    ];
+
+    faqs.forEach((item) => {
+      doc.setFillColor(...softTheme);
+      doc.roundedRect(margin, y, contentWidth, 21, 2.5, 2.5, 'F');
+
+      doc.setTextColor(...darkTheme);
+      doc.setFontSize(8.8);
+      doc.setFont(undefined, 'bold');
+      doc.text(`• ${item.q}`, margin + 4, y + 6.5);
+
+      doc.setTextColor(51, 65, 85);
+      doc.setFontSize(8.0);
+      doc.setFont(undefined, 'normal');
+      doc.text(doc.splitTextToSize(item.a, contentWidth - 8), margin + 4, y + 12.5);
+
+      y += 24;
+    });
+
+    const footerY = pageHeight - 32;
+    doc.setFillColor(15, 23, 42);
+    doc.rect(0, footerY, pageWidth, 32, 'F');
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(11.5);
+    doc.setFont(undefined, 'bold');
+    doc.text('Vamos conversar sobre seu projeto?', margin, footerY + 11);
+
+    doc.setTextColor(203, 213, 225);
+    doc.setFontSize(8.5);
+    doc.setFont(undefined, 'normal');
+    doc.text(
+      `RD Comércio e Serviços Elétricos  |  CNPJ: ${config.cnpj || '67.562.617/0001-71'}  |  WhatsApp: ${config.tel || '(73) 99131-7853'}`,
+      margin,
+      footerY + 22
+    );
+  };
+
   // --- GERAÇÃO DE PDF ---
   const generatePDF = async () => {
     setIsGenerating(true);
     try {
       const doc = new jsPDF();
       const theme = hexToRgb(companyConfig.themeColor);
+
+      if (isPump) {
+        drawPumpPresentationPage(doc, theme, companyConfig);
+        doc.addPage();
+
+        doc.setFillColor(...theme);
+        doc.rect(0, 0, 210, 35, 'F');
+        doc.setTextColor(255);
+        doc.setFontSize(20);
+        doc.text(companyConfig.razao || 'RD Engenharia', 15, 12);
+
+        doc.setFontSize(8);
+        doc.text(`CNPJ: ${companyConfig.cnpj || 'Não informado'}`, 15, 18);
+        doc.text(`WhatsApp: ${companyConfig.tel || 'Não informado'}`, 15, 23);
+        doc.text('Soluções em Bombeamento Solar', 15, 28);
+
+        if (companyConfig.logo) {
+          try {
+            doc.addImage(companyConfig.logo, getImageFormat(companyConfig.logo), 165, 3, 30, 25);
+          } catch {}
+        }
+
+        let y = 48;
+        doc.setTextColor(40);
+        doc.setFontSize(12);
+        doc.setFont(undefined, 'bold');
+        doc.text('PROPOSTA TÉCNICO-COMERCIAL — BOMBEAMENTO SOLAR', 15, y);
+
+        y += 9;
+        doc.setFontSize(9);
+        doc.setFont(undefined, 'normal');
+        doc.text(`Cliente: ${clientName || 'Não identificado'}`, 15, y);
+        doc.text(`Doc: ${clientDoc || '---'}`, 120, y);
+        y += 5;
+        doc.text(`Endereço: ${clientAddress || '---'}`, 15, y);
+        y += 5;
+        doc.text(`Data: ${new Date(quoteDate).toLocaleDateString('pt-BR')}  |  Sistema: ${systemType}`, 15, y);
+
+        y += 12;
+        doc.setFillColor(248, 250, 252);
+        doc.rect(15, y, 180, 62, 'F');
+        doc.setTextColor(...theme);
+        doc.setFontSize(10.5);
+        doc.setFont(undefined, 'bold');
+        doc.text('ESPECIFICAÇÕES DO CONJUNTO', 20, y + 9);
+
+        doc.setTextColor(51, 65, 85);
+        doc.setFontSize(9.5);
+        doc.setFont(undefined, 'normal');
+        doc.text(`• Placa (Marca / Potência): ${pumpPanelBrand || '---'} — ${pumpPanelPower || '---'} Wp`, 20, y + 20);
+        doc.text(`• Bomba (Marca / Potência): ${pumpBrand || '---'} — ${pumpPower || '---'}`, 20, y + 29);
+        doc.text(`• Altura Manométrica: ${pumpHeadMeters || '---'} m`, 20, y + 38);
+        doc.text(`• Água por Dia: ${dailyWaterLiters || '---'} L/dia`, 20, y + 47);
+        doc.text('• Dimensionamento: Validado conforme tabela/simulador do fabricante', 20, y + 56);
+
+        y += 76;
+        doc.setFillColor(...theme);
+        doc.rect(15, y, 180, 18, 'F');
+        doc.setTextColor(255);
+        doc.setFontSize(13);
+        doc.setFont(undefined, 'bold');
+        doc.text(`VALOR TOTAL À VISTA: ${formatCurrency(totalInvest)}`, 25, y + 11.5);
+
+        y += 30;
+        doc.setTextColor(100, 116, 139);
+        doc.setFontSize(8);
+        doc.setFont(undefined, 'normal');
+        doc.text('* Orçamento válido por 7 dias. Sujeito à disponibilidade de estoque do fornecedor.', 15, y);
+
+        doc.save(`Proposta_Bombeamento_${clientName || 'RD_Solar'}.pdf`);
+        return;
+      }
+
       const qtd = overrideQtdP ? Number(overrideQtdP) : calculatedQtdP || 0;
       const totalKwp = ((qtd * Number(panelPower)) / 1000).toFixed(2);
 
@@ -732,6 +989,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         </button>
       </div>
 
+      {/* PERFIL DO CLIENTE */}
       <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-8">
         <div className="md:col-span-2 flex items-center gap-2 mb-2">
           <Users className="text-orange-600" size={18} />
@@ -775,264 +1033,17 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
-            <div className="flex items-center gap-2">
-              <Zap className="text-orange-600" size={18} />
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Unidade Geradora (UG)</span>
-            </div>
-
-            <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-xl">
-              <span className="text-[8px] font-black text-slate-400 uppercase ml-2 mr-1">Simultaneidade:</span>
-              {[0.3, 0.5, 0.7].map((val) => (
-                <button
-                  key={val}
-                  onClick={() => setSimultaneity(val)}
-                  className={`px-3 py-1.5 rounded-lg text-[9px] font-black transition-all ${
-                    simultaneity === val ? 'bg-orange-600 text-white shadow-md' : 'text-slate-400 hover:text-orange-600'
-                  }`}
-                >
-                  {val * 100}%
-                </button>
-              ))}
-            </div>
-
-            <select
-              value={consumptionType}
-              onChange={(e) => setConsumptionType(e.target.value as any)}
-              className="bg-slate-100 px-4 py-2 rounded-xl text-[10px] font-black uppercase outline-none"
-            >
-              <option value="media">Média Mensal</option>
-              <option value="individual">Consumo 12 Meses</option>
-            </select>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 mb-1 block">Conta Contrato / UC</label>
-              <input
-                type="text"
-                value={ugContract}
-                onChange={(e) => setUgContract(e.target.value)}
-                className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none font-bold"
-              />
-            </div>
-
-            {consumptionType === 'media' ? (
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 mb-1 block">Média de Consumo (kWh)</label>
-                <input
-                  type="number"
-                  value={avgConsumption}
-                  onChange={(e) => setAvgConsumption(e.target.value)}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none font-black text-orange-600 text-xl"
-                  placeholder="0"
-                />
-              </div>
-            ) : (
-              <div className="md:col-span-2 grid grid-cols-4 md:grid-cols-6 gap-3 pt-2">
-                {monthlyConsumptions.map((val, i) => (
-                  <div key={i}>
-                    <label className="text-[8px] font-black text-slate-300 uppercase block text-center mb-1">Mês {i + 1}</label>
-                    <input
-                      type="number"
-                      value={val}
-                      onChange={(e) => {
-                        const newVals = [...monthlyConsumptions];
-                        newVals[i] = e.target.value;
-                        setMonthlyConsumptions(newVals);
-                      }}
-                      className="w-full p-2 bg-slate-50 border border-slate-100 rounded-lg text-center font-bold text-xs outline-none"
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="mt-10 pt-8 border-t border-slate-100">
-            <div className="flex justify-between items-center mb-6">
-              <div className="flex items-center gap-2">
-                <Layers className="text-orange-600" size={16} />
-                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Unidades de Rateio</span>
-              </div>
-              <button
-                onClick={() =>
-                  setCompensationUnits([
-                    ...compensationUnits,
-                    { id: Math.random().toString(), contractNumber: '', consumption: '' },
-                  ])
-                }
-                className="text-[10px] font-black text-orange-600 flex items-center gap-1 hover:underline"
-              >
-                <Plus size={14} /> ADICIONAR UNIDADE
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              {compensationUnits.map((unit) => (
-                <div key={unit.id} className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end bg-slate-50 p-4 rounded-2xl">
-                  <div className="md:col-span-2">
-                    <label className="text-[8px] font-black text-slate-400 uppercase block mb-1">Conta Contrato</label>
-                    <input
-                      type="text"
-                      value={unit.contractNumber}
-                      onChange={(e) =>
-                        setCompensationUnits((prev) =>
-                          prev.map((u) => (u.id === unit.id ? { ...u, contractNumber: e.target.value } : u))
-                        )
-                      }
-                      className="w-full p-2 rounded-lg border-none shadow-sm text-sm"
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="text-[8px] font-black text-slate-400 uppercase block mb-1">Consumo (kWh)</label>
-                    <input
-                      type="number"
-                      value={unit.consumption}
-                      onChange={(e) =>
-                        setCompensationUnits((prev) =>
-                          prev.map((u) => (u.id === unit.id ? { ...u, consumption: e.target.value } : u))
-                        )
-                      }
-                      className="w-full p-2 rounded-lg border-none shadow-sm text-sm"
-                    />
-                  </div>
-                  <button
-                    onClick={() => setCompensationUnits((prev) => prev.filter((u) => u.id !== unit.id))}
-                    className="bg-red-50 text-red-500 p-2 rounded-lg flex justify-center hover:bg-red-500 hover:text-white transition-colors"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              ))}
-              {compensationUnits.length === 0 && (
-                <div className="text-center py-6 border-2 border-dashed border-slate-100 rounded-2xl">
-                  <p className="text-xs text-slate-300 font-medium italic">Nenhuma unidade de rateio vinculada</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-slate-900 rounded-[2.5rem] p-8 text-white shadow-2xl relative overflow-hidden">
-          <Sun className="absolute -top-10 -right-10 text-orange-600 opacity-20" size={200} />
-          <div className="relative z-10">
-            <span className="text-[10px] font-black text-orange-500 uppercase tracking-[0.3em]">Resumo Técnico</span>
-            <h3 className="text-2xl font-black mt-2 mb-10 leading-none">
-              Dimensionamento
-              <br />
-              Sugerido
-            </h3>
-
-            <div className="space-y-8">
-              <div className="flex justify-between items-center">
-                <span className="text-xs text-slate-400 font-bold">kWp Necessário</span>
-                <span className="text-xl font-black text-orange-500">
-                  {calculatedQtdP ? ((calculatedQtdP * panelPower) / 1000).toFixed(2) : '0.00'} kWp
-                </span>
-              </div>
-
-              <div className="bg-slate-800/50 p-6 rounded-3xl border border-slate-700">
-                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Painéis Sugeridos</p>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-5xl font-black">{calculatedQtdP || 0}</span>
-                  <span className="text-xs font-bold text-slate-400 uppercase">Módulos</span>
-                </div>
-                <p className="text-[10px] font-medium text-slate-400 mt-2 italic">
-                  Baseado em HSP {cityHsp} para {panelPower}Wp
-                </p>
-              </div>
-
-              <div className="bg-orange-600 p-6 rounded-3xl">
-                <p className="text-[10px] font-bold text-orange-200 uppercase tracking-widest mb-1 text-center">
-                  Produção Estimada
-                </p>
-                <p className="text-3xl font-black text-center">
-                  ~{' '}
-                  {calculatedQtdP ? ((calculatedQtdP * panelPower * cityHsp * 30 * 0.8) / 1000).toFixed(0) : '0'}{' '}
-                  <span className="text-sm">kWh/mês</span>
-                </p>
-              </div>
-
-              {totalInvest > 0 && (
-                <div className="bg-slate-800/80 p-6 rounded-3xl border border-slate-700">
-                  <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1 text-center">
-                    Payback Estimado
-                  </p>
-                  <p className="text-4xl font-black text-white text-center">
-                    {(() => {
-                      const tariff = 0.95;
-                      const totalMonthlyCons =
-                        consumptionType === 'media'
-                          ? parseFloat(avgConsumption || '0')
-                          : monthlyConsumptions.reduce((a, b) => Number(a) + Number(b), 0) / 12;
-                      const totalCompCons = compensationUnits.reduce(
-                        (acc, u) => acc + (parseFloat(u.consumption) || 0),
-                        0
-                      );
-                      const totalSystemCons = totalMonthlyCons + totalCompCons;
-
-                      const currentMonthlyBill = totalSystemCons * tariff;
-                      const injetadoUG =
-                        (consumptionType === 'media'
-                          ? parseFloat(avgConsumption || '0')
-                          : monthlyConsumptions.reduce((a, b) => Number(a) + Number(b), 0) / 12) *
-                        (1 - simultaneity);
-                      const fUG = Math.max(50, injetadoUG * 0.22);
-                      const fRateio = compensationUnits.reduce(
-                        (acc, u) => acc + Math.max(50, (parseFloat(u.consumption) || 0) * 0.22),
-                        0
-                      );
-
-                      const savings = currentMonthlyBill - (fUG + fRateio);
-                      return savings > 0 ? (totalInvest / savings / 12).toFixed(1) : '0';
-                    })()}{' '}
-                    <span className="text-sm text-slate-400 font-bold uppercase">Anos</span>
-                  </p>
-                </div>
-              )}
-
-              <div className="mt-8 pt-6 border-t border-slate-700">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="text-orange-400" size={16} />
-                    <span className="text-[10px] font-black uppercase text-slate-300 tracking-wider">Assistente IA</span>
-                  </div>
-                  <button
-                    onClick={handleAIAnalysis}
-                    disabled={isAnalyzing}
-                    className="bg-slate-800 hover:bg-slate-700 text-white p-2 rounded-xl transition-all active:scale-95 disabled:opacity-50"
-                    title="Analisar com IA"
-                  >
-                    <RefreshCcw size={14} className={isAnalyzing ? 'animate-spin' : ''} />
-                  </button>
-                </div>
-
-                {aiAnalysis ? (
-                  <div className="bg-slate-800/80 p-4 rounded-2xl text-[10px] leading-relaxed text-slate-300 font-medium italic animate-in fade-in zoom-in duration-300">
-                    {aiAnalysis}
-                  </div>
-                ) : (
-                  <p className="text-[9px] text-slate-500 italic text-center">
-                    Clique em analisar para obter recomendações técnicas inteligentes.
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 uppercase tracking-[0.2em]">
+      {/* SELEÇÃO DE SISTEMA */}
+      <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100 space-y-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 uppercase tracking-[0.2em]">
           <div className="flex items-center gap-2">
-            <HardHat className="text-orange-600" size={18} />
-            <span className="text-[10px] font-black text-slate-400">Engenharia e Equipamentos</span>
+            {isPump ? <Droplets className="text-orange-600" size={18} /> : <HardHat className="text-orange-600" size={18} />}
+            <span className="text-[10px] font-black text-slate-400">
+              {isPump ? 'Bombeamento Solar' : 'Engenharia e Equipamentos'}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-xl">
+          <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-1 rounded-xl">
             {availableSystemTypes.map((tipo) => (
               <button
                 key={tipo}
@@ -1048,192 +1059,433 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cidade Base (HSP)</label>
-            <select
-              value={cityHsp}
-              onChange={(e) => setCityHsp(Number(e.target.value))}
-              className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-            >
-              {hspCapitais.map((c) => (
-                <option key={c.capital} value={c.hsp}>
-                  {c.capital} ({c.hsp})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Marca Inversor</label>
-            <select
-              value={inverterBrand}
-              onChange={(e) => setInverterBrand(e.target.value)}
-              className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-            >
-              {inversoresPadrao.map((i) => (
-                <option key={i} value={i}>
-                  {i}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Potência Inversor (kW)</label>
-            <input
-              type="number"
-              step="0.5"
-              value={inverterPower}
-              onChange={(e) => setInverterPower(e.target.value)}
-              className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-              placeholder="Ex: 5"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Marca Painel</label>
-            <select
-              value={panelBrand}
-              onChange={(e) => setPanelBrand(e.target.value)}
-              className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-            >
-              {paineisPadrao.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Potência Painel (W)</label>
-            <input
-              type="number"
-              value={panelPower}
-              onChange={(e) => setPanelPower(Number(e.target.value))}
-              className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-            />
-          </div>
-        </div>
-
-        {inverterGallery.length > 0 && (
-          <div className="mt-6 p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
-                Foto do Inversor no PDF (1 selecionada)
-              </span>
-              <span className="text-[10px] text-slate-400">{inverterGallery.length}/6 na galeria</span>
+        {isPump ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Placa — Marca</label>
+              <select
+                value={pumpPanelBrand}
+                onChange={(e) => setPumpPanelBrand(e.target.value)}
+                className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+              >
+                {paineisPadrao.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
             </div>
-            <div className="flex flex-wrap gap-2.5">
-              {inverterGallery.map((item) => {
-                const active = selectedInverterPhoto === item.image;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setSelectedInverterPhoto(item.image)}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
-                      active
-                        ? 'border-orange-600 bg-orange-50 text-orange-700'
-                        : 'border-slate-200 bg-white text-slate-600 hover:border-orange-400'
-                    }`}
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Placa — Potência (Wp)</label>
+              <input
+                type="text"
+                value={pumpPanelPower}
+                onChange={(e) => setPumpPanelPower(e.target.value)}
+                className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                placeholder="Ex: 575"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Bomba — Marca</label>
+              <input
+                type="text"
+                value={pumpBrand}
+                onChange={(e) => setPumpBrand(e.target.value)}
+                className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                placeholder="Ex: Fortlev"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Bomba — Potência</label>
+              <input
+                type="text"
+                value={pumpPower}
+                onChange={(e) => setPumpPower(e.target.value)}
+                className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                placeholder="Ex: 750 W ou 1 CV"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Altura Manométrica (m)</label>
+              <input
+                type="text"
+                value={pumpHeadMeters}
+                onChange={(e) => setPumpHeadMeters(e.target.value)}
+                className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                placeholder="Ex: 45"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Água por Dia (L/dia)</label>
+              <input
+                type="text"
+                value={dailyWaterLiters}
+                onChange={(e) => setDailyWaterLiters(e.target.value)}
+                className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                placeholder="Ex: 10000"
+              />
+            </div>
+
+            <div className="md:col-span-2 lg:col-span-3 space-y-1">
+              <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Total à Vista (R$)</label>
+              <input
+                type="text"
+                value={formattedPumpCashValue}
+                onChange={(e) => handleCurrencyInput(e.target.value, setPumpCashValue, setFormattedPumpCashValue)}
+                className="w-full p-5 bg-orange-50 border-2 border-orange-100 rounded-2xl text-2xl font-black text-orange-600 outline-none focus:border-orange-500"
+                placeholder="R$ 0,00"
+              />
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+              <div className="lg:col-span-2 bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
+                  <div className="flex items-center gap-2">
+                    <Zap className="text-orange-600" size={18} />
+                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Unidade Geradora (UG)</span>
+                  </div>
+
+                  <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-xl">
+                    <span className="text-[8px] font-black text-slate-400 uppercase ml-2 mr-1">Simultaneidade:</span>
+                    {[0.3, 0.5, 0.7].map((val) => (
+                      <button
+                        key={val}
+                        onClick={() => setSimultaneity(val)}
+                        className={`px-3 py-1.5 rounded-lg text-[9px] font-black transition-all ${
+                          simultaneity === val ? 'bg-orange-600 text-white shadow-md' : 'text-slate-400 hover:text-orange-600'
+                        }`}
+                      >
+                        {val * 100}%
+                      </button>
+                    ))}
+                  </div>
+
+                  <select
+                    value={consumptionType}
+                    onChange={(e) => setConsumptionType(e.target.value as any)}
+                    className="bg-slate-100 px-4 py-2 rounded-xl text-[10px] font-black uppercase outline-none"
                   >
-                    <img src={item.image} alt={item.label} className="w-6 h-6 object-contain" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
+                    <option value="media">Média Mensal</option>
+                    <option value="individual">Consumo 12 Meses</option>
+                  </select>
+                </div>
 
-        {isHybrid && (
-          <div className="mt-6 p-6 bg-orange-50/70 border-2 border-orange-100 rounded-3xl space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              <div className="md:col-span-2 lg:col-span-4 flex items-center gap-2">
-                <BatteryCharging className="text-orange-600" size={18} />
-                <span className="text-[10px] font-black text-orange-700 uppercase tracking-[0.2em]">
-                  Banco de Baterias (Sistema Híbrido)
-                </span>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 mb-1 block">Conta Contrato / UC</label>
+                    <input
+                      type="text"
+                      value={ugContract}
+                      onChange={(e) => setUgContract(e.target.value)}
+                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none font-bold"
+                    />
+                  </div>
+
+                  {consumptionType === 'media' ? (
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 mb-1 block">Média de Consumo (kWh)</label>
+                      <input
+                        type="number"
+                        value={avgConsumption}
+                        onChange={(e) => setAvgConsumption(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none font-black text-orange-600 text-xl"
+                        placeholder="0"
+                      />
+                    </div>
+                  ) : (
+                    <div className="md:col-span-2 grid grid-cols-4 md:grid-cols-6 gap-3 pt-2">
+                      {monthlyConsumptions.map((val, i) => (
+                        <div key={i}>
+                          <label className="text-[8px] font-black text-slate-300 uppercase block text-center mb-1">Mês {i + 1}</label>
+                          <input
+                            type="number"
+                            value={val}
+                            onChange={(e) => {
+                              const newVals = [...monthlyConsumptions];
+                              newVals[i] = e.target.value;
+                              setMonthlyConsumptions(newVals);
+                            }}
+                            className="w-full p-2 bg-slate-50 border border-slate-100 rounded-lg text-center font-bold text-xs outline-none"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-10 pt-8 border-t border-slate-100">
+                  <div className="flex justify-between items-center mb-6">
+                    <div className="flex items-center gap-2">
+                      <Layers className="text-orange-600" size={16} />
+                      <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Unidades de Rateio</span>
+                    </div>
+                    <button
+                      onClick={() =>
+                        setCompensationUnits([
+                          ...compensationUnits,
+                          { id: Math.random().toString(), contractNumber: '', consumption: '' },
+                        ])
+                      }
+                      className="text-[10px] font-black text-orange-600 flex items-center gap-1 hover:underline"
+                    >
+                      <Plus size={14} /> ADICIONAR UNIDADE
+                    </button>
+                  </div>
+
+                  <div className="space-y-4">
+                    {compensationUnits.map((unit) => (
+                      <div key={unit.id} className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end bg-slate-50 p-4 rounded-2xl">
+                        <div className="md:col-span-2">
+                          <label className="text-[8px] font-black text-slate-400 uppercase block mb-1">Conta Contrato</label>
+                          <input
+                            type="text"
+                            value={unit.contractNumber}
+                            onChange={(e) =>
+                              setCompensationUnits((prev) =>
+                                prev.map((u) => (u.id === unit.id ? { ...u, contractNumber: e.target.value } : u))
+                              )
+                            }
+                            className="w-full p-2 rounded-lg border-none shadow-sm text-sm"
+                          />
+                        </div>
+                        <div className="md:col-span-2">
+                          <label className="text-[8px] font-black text-slate-400 uppercase block mb-1">Consumo (kWh)</label>
+                          <input
+                            type="number"
+                            value={unit.consumption}
+                            onChange={(e) =>
+                              setCompensationUnits((prev) =>
+                                prev.map((u) => (u.id === unit.id ? { ...u, consumption: e.target.value } : u))
+                              )
+                            }
+                            className="w-full p-2 rounded-lg border-none shadow-sm text-sm"
+                          />
+                        </div>
+                        <button
+                          onClick={() => setCompensationUnits((prev) => prev.filter((u) => u.id !== unit.id))}
+                          className="bg-red-50 text-red-500 p-2 rounded-lg flex justify-center hover:bg-red-500 hover:text-white transition-colors"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    ))}
+                    {compensationUnits.length === 0 && (
+                      <div className="text-center py-6 border-2 border-dashed border-slate-100 rounded-2xl">
+                        <p className="text-xs text-slate-300 font-medium italic">Nenhuma unidade de rateio vinculada</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
 
+              <div className="bg-slate-900 rounded-[2.5rem] p-8 text-white shadow-2xl relative overflow-hidden">
+                <Sun className="absolute -top-10 -right-10 text-orange-600 opacity-20" size={200} />
+                <div className="relative z-10">
+                  <span className="text-[10px] font-black text-orange-500 uppercase tracking-[0.3em]">Resumo Técnico</span>
+                  <h3 className="text-2xl font-black mt-2 mb-10 leading-none">
+                    Dimensionamento
+                    <br />
+                    Sugerido
+                  </h3>
+
+                  <div className="space-y-8">
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs text-slate-400 font-bold">kWp Necessário</span>
+                      <span className="text-xl font-black text-orange-500">
+                        {calculatedQtdP ? ((calculatedQtdP * panelPower) / 1000).toFixed(2) : '0.00'} kWp
+                      </span>
+                    </div>
+
+                    <div className="bg-slate-800/50 p-6 rounded-3xl border border-slate-700">
+                      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Painéis Sugeridos</p>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-5xl font-black">{calculatedQtdP || 0}</span>
+                        <span className="text-xs font-bold text-slate-400 uppercase">Módulos</span>
+                      </div>
+                      <p className="text-[10px] font-medium text-slate-400 mt-2 italic">
+                        Baseado em HSP {cityHsp} para {panelPower}Wp
+                      </p>
+                    </div>
+
+                    <div className="bg-orange-600 p-6 rounded-3xl">
+                      <p className="text-[10px] font-bold text-orange-200 uppercase tracking-widest mb-1 text-center">
+                        Produção Estimada
+                      </p>
+                      <p className="text-3xl font-black text-center">
+                        ~{' '}
+                        {calculatedQtdP ? ((calculatedQtdP * panelPower * cityHsp * 30 * 0.8) / 1000).toFixed(0) : '0'}{' '}
+                        <span className="text-sm">kWh/mês</span>
+                      </p>
+                    </div>
+
+                    {totalInvest > 0 && (
+                      <div className="bg-slate-800/80 p-6 rounded-3xl border border-slate-700">
+                        <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1 text-center">
+                          Payback Estimado
+                        </p>
+                        <p className="text-4xl font-black text-white text-center">
+                          {(() => {
+                            const tariff = 0.95;
+                            const totalMonthlyCons =
+                              consumptionType === 'media'
+                                ? parseFloat(avgConsumption || '0')
+                                : monthlyConsumptions.reduce((a, b) => Number(a) + Number(b), 0) / 12;
+                            const totalCompCons = compensationUnits.reduce(
+                              (acc, u) => acc + (parseFloat(u.consumption) || 0),
+                              0
+                            );
+                            const totalSystemCons = totalMonthlyCons + totalCompCons;
+
+                            const currentMonthlyBill = totalSystemCons * tariff;
+                            const injetadoUG =
+                              (consumptionType === 'media'
+                                ? parseFloat(avgConsumption || '0')
+                                : monthlyConsumptions.reduce((a, b) => Number(a) + Number(b), 0) / 12) *
+                              (1 - simultaneity);
+                            const fUG = Math.max(50, injetadoUG * 0.22);
+                            const fRateio = compensationUnits.reduce(
+                              (acc, u) => acc + Math.max(50, (parseFloat(u.consumption) || 0) * 0.22),
+                              0
+                            );
+
+                            const savings = currentMonthlyBill - (fUG + fRateio);
+                            return savings > 0 ? (totalInvest / savings / 12).toFixed(1) : '0';
+                          })()}{' '}
+                          <span className="text-sm text-slate-400 font-bold uppercase">Anos</span>
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="mt-8 pt-6 border-t border-slate-700">
+                      <div className="flex items-center justify-between mb-4">
+                        <div className="flex items-center gap-2">
+                          <Sparkles className="text-orange-400" size={16} />
+                          <span className="text-[10px] font-black uppercase text-slate-300 tracking-wider">Assistente IA</span>
+                        </div>
+                        <button
+                          onClick={handleAIAnalysis}
+                          disabled={isAnalyzing}
+                          className="bg-slate-800 hover:bg-slate-700 text-white p-2 rounded-xl transition-all active:scale-95 disabled:opacity-50"
+                          title="Analisar com IA"
+                        >
+                          <RefreshCcw size={14} className={isAnalyzing ? 'animate-spin' : ''} />
+                        </button>
+                      </div>
+
+                      {aiAnalysis ? (
+                        <div className="bg-slate-800/80 p-4 rounded-2xl text-[10px] leading-relaxed text-slate-300 font-medium italic animate-in fade-in zoom-in duration-300">
+                          {aiAnalysis}
+                        </div>
+                      ) : (
+                        <p className="text-[9px] text-slate-500 italic text-center">
+                          Clique em analisar para obter recomendações técnicas inteligentes.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Marca Bateria</label>
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cidade Base (HSP)</label>
                 <select
-                  value={batteryBrand}
-                  onChange={(e) => setBatteryBrand(e.target.value)}
-                  className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
+                  value={cityHsp}
+                  onChange={(e) => setCityHsp(Number(e.target.value))}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
                 >
-                  {bateriasPadrao.map((b) => (
-                    <option key={b} value={b}>
-                      {b}
+                  {hspCapitais.map((c) => (
+                    <option key={c.capital} value={c.hsp}>
+                      {c.capital} ({c.hsp})
                     </option>
                   ))}
                 </select>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Capacidade (kWh)</label>
-                <input
-                  type="text"
-                  value={batteryCapacityKwh}
-                  onChange={(e) => setBatteryCapacityKwh(e.target.value)}
-                  className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
-                  placeholder="Ex: 5.0"
-                />
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Marca Inversor</label>
+                <select
+                  value={inverterBrand}
+                  onChange={(e) => setInverterBrand(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                >
+                  {inversoresPadrao.map((i) => (
+                    <option key={i} value={i}>
+                      {i}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Quantidade</label>
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Potência Inversor (kW)</label>
                 <input
                   type="number"
-                  min={1}
-                  value={batteryQty}
-                  onChange={(e) => setBatteryQty(Math.max(1, Number(e.target.value) || 1))}
-                  className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
+                  step="0.5"
+                  value={inverterPower}
+                  onChange={(e) => setInverterPower(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: 5"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Valor Baterias (R$)</label>
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Marca Painel</label>
+                <select
+                  value={panelBrand}
+                  onChange={(e) => setPanelBrand(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                >
+                  {paineisPadrao.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Potência Painel (W)</label>
                 <input
-                  type="text"
-                  value={formattedBatteryValue}
-                  onChange={(e) => handleCurrencyInput(e.target.value, setBatteryValue, setFormattedBatteryValue)}
-                  className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
-                  placeholder="R$ 0,00"
+                  type="number"
+                  value={panelPower}
+                  onChange={(e) => setPanelPower(Number(e.target.value))}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
                 />
               </div>
             </div>
 
-            {batteryGallery.length > 0 && (
-              <div className="pt-3 border-t border-orange-100 space-y-2.5">
+            {inverterGallery.length > 0 && (
+              <div className="mt-6 p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-black text-orange-700 uppercase tracking-widest">
-                    Foto da Bateria no PDF (1 selecionada)
+                  <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
+                    Foto do Inversor no PDF (1 selecionada)
                   </span>
-                  <span className="text-[10px] text-orange-600/80">{batteryGallery.length}/6 na galeria</span>
+                  <span className="text-[10px] text-slate-400">{inverterGallery.length}/6 na galeria</span>
                 </div>
                 <div className="flex flex-wrap gap-2.5">
-                  {batteryGallery.map((item) => {
-                    const active = selectedBatteryPhoto === item.image;
+                  {inverterGallery.map((item) => {
+                    const active = selectedInverterPhoto === item.image;
                     return (
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => setSelectedBatteryPhoto(item.image)}
+                        onClick={() => setSelectedInverterPhoto(item.image)}
                         className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
                           active
-                            ? 'border-orange-600 bg-orange-600 text-white'
-                            : 'border-orange-200 bg-white text-slate-700 hover:border-orange-500'
+                            ? 'border-orange-600 bg-orange-50 text-orange-700'
+                            : 'border-slate-200 bg-white text-slate-600 hover:border-orange-400'
                         }`}
                       >
-                        <img
-                          src={item.image}
-                          alt={item.label}
-                          className="w-6 h-6 object-contain bg-white rounded p-0.5"
-                        />
+                        <img src={item.image} alt={item.label} className="w-6 h-6 object-contain" />
                         <span>{item.label}</span>
                       </button>
                     );
@@ -1241,118 +1493,226 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                 </div>
               </div>
             )}
-          </div>
-        )}
 
-        <div className="mt-8 flex flex-col md:flex-row gap-4 items-center">
-          <div className="w-full md:w-1/3">
-            <label className="flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase ml-2 mb-1">
-              Definir Quantidade Manualmente <Info size={12} className="text-blue-500" />
-            </label>
-            <input
-              type="number"
-              value={overrideQtdP}
-              onChange={(e) => setOverrideQtdP(e.target.value)}
-              placeholder={`Automático: ${calculatedQtdP || 0}`}
-              className="w-full p-4 bg-orange-50 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
-            />
-          </div>
-          <div className="hidden md:block flex-grow">
-            <p className="text-[10px] text-slate-400 uppercase font-black italic tracking-widest text-right">
-              Kit Solar RD PRÓ - Garantia de Desempenho e Tecnologia
-            </p>
-          </div>
-        </div>
-      </div>
+            {isHybrid && (
+              <div className="mt-6 p-6 bg-orange-50/70 border-2 border-orange-100 rounded-3xl space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                  <div className="md:col-span-2 lg:col-span-4 flex items-center gap-2">
+                    <BatteryCharging className="text-orange-600" size={18} />
+                    <span className="text-[10px] font-black text-orange-700 uppercase tracking-[0.2em]">
+                      Banco de Baterias (Sistema Híbrido)
+                    </span>
+                  </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100 space-y-6">
-          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-4">
-            Composição de Preços
-          </span>
-
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 italic">Valor do Kit (Materiais)</label>
-            <input
-              type="text"
-              value={formattedKitValue}
-              onChange={(e) => handleCurrencyInput(e.target.value, setKitValue, setFormattedKitValue)}
-              className="w-full p-5 bg-slate-50 border-2 border-slate-100 rounded-2xl text-2xl font-black text-slate-600 outline-none focus:border-orange-500"
-              placeholder="R$ 0,00"
-            />
-          </div>
-
-          {isHybrid && (
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-orange-600 uppercase ml-2 italic">
-                Baterias (Sistema Híbrido)
-              </label>
-              <input
-                type="text"
-                value={formattedBatteryValue}
-                onChange={(e) => handleCurrencyInput(e.target.value, setBatteryValue, setFormattedBatteryValue)}
-                className="w-full p-5 bg-orange-50 border-2 border-orange-100 rounded-2xl text-2xl font-black text-orange-600 outline-none focus:border-orange-500"
-                placeholder="R$ 0,00"
-              />
-            </div>
-          )}
-
-          <div className="space-y-1">
-            <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 italic">Serviços e Projetos</label>
-            <input
-              type="text"
-              value={formattedLaborValue}
-              onChange={(e) => handleCurrencyInput(e.target.value, setLaborValue, setFormattedLaborValue)}
-              className="w-full p-5 bg-slate-50 border-2 border-slate-100 rounded-2xl text-2xl font-black text-slate-600 outline-none focus:border-orange-500"
-              placeholder="R$ 0,00"
-            />
-          </div>
-
-          <div className="pt-4 border-t border-slate-100">
-            <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest block mb-3">
-              Simulação de Parcelamento (Estimado)
-            </span>
-            <div className="grid grid-cols-2 gap-3">
-              {[24, 36, 48, 60].map((month) => (
-                <div key={month} className="bg-slate-50 p-3 rounded-xl border border-slate-100">
-                  <p className="text-[8px] font-black text-slate-400 uppercase">{month} Vezes</p>
-                  <p className="text-sm font-bold text-slate-700">
-                    {formatCurrency(totalInvest * financingCoeff[month as keyof typeof financingCoeff])}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            {bankImages.length > 0 && (
-              <div className="mt-4 pt-3 border-t border-slate-100">
-                <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-2">
-                  Bancos no PDF ({bankImages.length}/6)
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  {bankImages.map((img, idx) => (
-                    <div
-                      key={`ui-bank-${idx}`}
-                      className="h-7 px-2 bg-white border border-slate-200 rounded-lg flex items-center justify-center"
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Marca Bateria</label>
+                    <select
+                      value={batteryBrand}
+                      onChange={(e) => setBatteryBrand(e.target.value)}
+                      className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
                     >
-                      <img src={img} alt={`Banco ${idx + 1}`} className="max-h-5 max-w-[52px] object-contain" />
-                    </div>
-                  ))}
+                      {bateriasPadrao.map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Capacidade (kWh)</label>
+                    <input
+                      type="text"
+                      value={batteryCapacityKwh}
+                      onChange={(e) => setBatteryCapacityKwh(e.target.value)}
+                      className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
+                      placeholder="Ex: 5.0"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Quantidade</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={batteryQty}
+                      onChange={(e) => setBatteryQty(Math.max(1, Number(e.target.value) || 1))}
+                      className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Valor Baterias (R$)</label>
+                    <input
+                      type="text"
+                      value={formattedBatteryValue}
+                      onChange={(e) => handleCurrencyInput(e.target.value, setBatteryValue, setFormattedBatteryValue)}
+                      className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                      placeholder="R$ 0,00"
+                    />
+                  </div>
                 </div>
+
+                {batteryGallery.length > 0 && (
+                  <div className="pt-3 border-t border-orange-100 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-black text-orange-700 uppercase tracking-widest">
+                        Foto da Bateria no PDF (1 selecionada)
+                      </span>
+                      <span className="text-[10px] text-orange-600/80">{batteryGallery.length}/6 na galeria</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2.5">
+                      {batteryGallery.map((item) => {
+                        const active = selectedBatteryPhoto === item.image;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => setSelectedBatteryPhoto(item.image)}
+                            className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                              active
+                                ? 'border-orange-600 bg-orange-600 text-white'
+                                : 'border-orange-200 bg-white text-slate-700 hover:border-orange-500'
+                            }`}
+                          >
+                            <img
+                              src={item.image}
+                              alt={item.label}
+                              className="w-6 h-6 object-contain bg-white rounded p-0.5"
+                            />
+                            <span>{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
-          </div>
-        </div>
 
+            <div className="mt-8 flex flex-col md:flex-row gap-4 items-center">
+              <div className="w-full md:w-1/3">
+                <label className="flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase ml-2 mb-1">
+                  Definir Quantidade Manualmente <Info size={12} className="text-blue-500" />
+                </label>
+                <input
+                  type="number"
+                  value={overrideQtdP}
+                  onChange={(e) => setOverrideQtdP(e.target.value)}
+                  placeholder={`Automático: ${calculatedQtdP || 0}`}
+                  className="w-full p-4 bg-orange-50 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                />
+              </div>
+              <div className="hidden md:block flex-grow">
+                <p className="text-[10px] text-slate-400 uppercase font-black italic tracking-widest text-right">
+                  Kit Solar RD PRÓ - Garantia de Desempenho e Tecnologia
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mt-8">
+              <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100 space-y-6">
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-4">
+                  Composição de Preços
+                </span>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 italic">Valor do Kit (Materiais)</label>
+                  <input
+                    type="text"
+                    value={formattedKitValue}
+                    onChange={(e) => handleCurrencyInput(e.target.value, setKitValue, setFormattedKitValue)}
+                    className="w-full p-5 bg-slate-50 border-2 border-slate-100 rounded-2xl text-2xl font-black text-slate-600 outline-none focus:border-orange-500"
+                    placeholder="R$ 0,00"
+                  />
+                </div>
+
+                {isHybrid && (
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2 italic">
+                      Baterias (Sistema Híbrido)
+                    </label>
+                    <input
+                      type="text"
+                      value={formattedBatteryValue}
+                      onChange={(e) => handleCurrencyInput(e.target.value, setBatteryValue, setFormattedBatteryValue)}
+                      className="w-full p-5 bg-orange-50 border-2 border-orange-100 rounded-2xl text-2xl font-black text-orange-600 outline-none focus:border-orange-500"
+                      placeholder="R$ 0,00"
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 italic">Serviços e Projetos</label>
+                  <input
+                    type="text"
+                    value={formattedLaborValue}
+                    onChange={(e) => handleCurrencyInput(e.target.value, setLaborValue, setFormattedLaborValue)}
+                    className="w-full p-5 bg-slate-50 border-2 border-slate-100 rounded-2xl text-2xl font-black text-slate-600 outline-none focus:border-orange-500"
+                    placeholder="R$ 0,00"
+                  />
+                </div>
+
+                <div className="pt-4 border-t border-slate-100">
+                  <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest block mb-3">
+                    Simulação de Parcelamento (Estimado)
+                  </span>
+                  <div className="grid grid-cols-2 gap-3">
+                    {[24, 36, 48, 60].map((month) => (
+                      <div key={month} className="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                        <p className="text-[8px] font-black text-slate-400 uppercase">{month} Vezes</p>
+                        <p className="text-sm font-bold text-slate-700">
+                          {formatCurrency(totalInvest * financingCoeff[month as keyof typeof financingCoeff])}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {bankImages.length > 0 && (
+                    <div className="mt-4 pt-3 border-t border-slate-100">
+                      <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-2">
+                        Bancos no PDF ({bankImages.length}/6)
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {bankImages.map((img, idx) => (
+                          <div
+                            key={`ui-bank-${idx}`}
+                            className="h-7 px-2 bg-white border border-slate-200 rounded-lg flex items-center justify-center"
+                          >
+                            <img src={img} alt={`Banco ${idx + 1}`} className="max-h-5 max-w-[52px] object-contain" />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-orange-600 rounded-[2.5rem] p-10 text-white shadow-2xl flex flex-col justify-center items-center text-center">
+                <span className="text-[10px] font-black text-orange-200 uppercase tracking-[0.4em] mb-4">
+                  Valor Final Proposta
+                </span>
+                <h2 className="text-5xl font-black leading-none mb-4">{formatCurrency(totalInvest)}</h2>
+                <p className="text-xs text-orange-200 font-bold uppercase tracking-widest">
+                  Opções de parcelamento via Banco BV e Santander em até 84x
+                </p>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {isPump && (
         <div className="bg-orange-600 rounded-[2.5rem] p-10 text-white shadow-2xl flex flex-col justify-center items-center text-center">
           <span className="text-[10px] font-black text-orange-200 uppercase tracking-[0.4em] mb-4">
-            Valor Final Proposta
+            Valor Total à Vista — Bombeamento Solar
           </span>
           <h2 className="text-5xl font-black leading-none mb-4">{formatCurrency(totalInvest)}</h2>
           <p className="text-xs text-orange-200 font-bold uppercase tracking-widest">
-            Opções de parcelamento via Banco BV e Santander em até 84x
+            {pumpBrand} {pumpPower} • {pumpPanelBrand} {pumpPanelPower}Wp
           </p>
         </div>
-      </div>
+      )}
 
       <div className="hidden">
         <canvas ref={chartCanvasRef} width="800" height="400"></canvas>
