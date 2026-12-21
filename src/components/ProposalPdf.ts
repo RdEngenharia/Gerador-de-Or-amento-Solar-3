@@ -3,8 +3,13 @@ import { Chart } from 'chart.js';
 import { CompanyConfig, CompensationUnit, SystemType } from '../types';
 import { PumpFormData } from '../components/PumpFieldsSection';
 
+export type CompanyConfigWithPump = CompanyConfig & {
+  pumpKitImage?: string;
+  pumpImage?: string;
+};
+
 export interface GenerateProposalPdfParams {
-  companyConfig: CompanyConfig & { pumpKitImage?: string; pumpImage?: string };
+  companyConfig: CompanyConfigWithPump;
   systemType: SystemType;
   clientName: string;
   clientDoc: string;
@@ -63,7 +68,7 @@ const drawScopeNote = (doc: jsPDF, x: number, y: number, width: number) => {
   doc.text(doc.splitTextToSize(text, width), x, y);
 };
 
-const drawPresentationPage = (doc: jsPDF, theme: [number, number, number], config: CompanyConfig) => {
+const drawPresentationPage = (doc: jsPDF, theme: [number, number, number], config: CompanyConfigWithPump) => {
   const pageWidth = 210;
   const pageHeight = 297;
   const margin = 15;
@@ -281,7 +286,7 @@ const drawPresentationPage = (doc: jsPDF, theme: [number, number, number], confi
   );
 };
 
-const drawPumpPresentationPage = (doc: jsPDF, theme: [number, number, number], config: CompanyConfig) => {
+const drawPumpPresentationPage = (doc: jsPDF, theme: [number, number, number], config: CompanyConfigWithPump) => {
   const pageWidth = 210;
   const pageHeight = 297;
   const margin = 15;
@@ -462,7 +467,6 @@ export async function generateProposalPDF(params: GenerateProposalPdfParams): Pr
     drawPumpPresentationPage(doc, theme, companyConfig);
     doc.addPage();
 
-    // Cabeçalho da 2.ª folha
     doc.setFillColor(...theme);
     doc.rect(0, 0, 210, 34, 'F');
     doc.setTextColor(255);
@@ -481,7 +485,6 @@ export async function generateProposalPDF(params: GenerateProposalPdfParams): Pr
       } catch {}
     }
 
-    // Dados do cliente
     let y = 45;
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(226, 232, 240);
@@ -495,7 +498,6 @@ export async function generateProposalPDF(params: GenerateProposalPdfParams): Pr
     doc.text(`Endereço: ${clientAddress || '---'}`, 20, y + 14.5);
     doc.text(`Data: ${new Date(quoteDate).toLocaleDateString('pt-BR')}`, 152, y + 14.5);
 
-    // Bloco 1: O que faz parte do kit (esquerda) + Foto do kit (direita)
     y += 27;
     const leftW = 116;
     const rightX = 136;
@@ -528,7 +530,6 @@ export async function generateProposalPDF(params: GenerateProposalPdfParams): Pr
       doc.text(doc.splitTextToSize(line, leftW - 8), 19, y + 16.5 + idx * 10);
     });
 
-    // Foto do kit anexada
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(203, 213, 225);
     doc.roundedRect(rightX, y, rightW, kitBoxH, 3, 3, 'FD');
@@ -563,7 +564,6 @@ export async function generateProposalPDF(params: GenerateProposalPdfParams): Pr
       doc.text('Foto do kit não anexada', rightX + rightW / 2, y + kitBoxH / 2 + 2, { align: 'center' });
     }
 
-    // Bloco 2: Escopo (Incluso x Não Incluso)
     y += kitBoxH + 7;
     const scopeH = 38;
     doc.setFillColor(254, 252, 232);
@@ -587,7 +587,6 @@ export async function generateProposalPDF(params: GenerateProposalPdfParams): Pr
     doc.setTextColor(100, 116, 139);
     doc.text('Dimensionamento validado conforme tabela/simulador do fabricante.', 20, y + 34);
 
-    // Bloco 3: Resumo financeiro
     y += scopeH + 8;
     doc.setFillColor(...theme);
     doc.roundedRect(15, y, 180, 22, 3, 3, 'F');
@@ -620,7 +619,6 @@ export async function generateProposalPDF(params: GenerateProposalPdfParams): Pr
     return;
   }
 
-  // Fluxo On-Grid / Híbrido (inalterado)
   const qtd = overrideQtdP ? Number(overrideQtdP) : calculatedQtdP || 0;
   const totalKwp = ((qtd * Number(panelPower)) / 1000).toFixed(2);
   const custoKwhInjetado = 0.22;
