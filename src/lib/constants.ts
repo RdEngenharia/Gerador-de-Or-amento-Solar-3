@@ -10,9 +10,10 @@ export const hspCapitais = [
     { capital: "São Paulo", hsp: 4.35 }, { capital: "Teresina", hsp: 5.68 }, { capital: "Vitória", hsp: 4.87 }
 ].sort((a, b) => a.capital.localeCompare(b.capital));
 
-export const inversoresPadrao = ["Solis", "Huawei", "Deye", "Auxsol", "FoxEss", "Hoymiles", "Growatt", "Fronius", "Sungrow", "LuxPower"];
-export const paineisPadrao = ["Honor Solar", "Astronergy", "Gokin", "Osda", "JA Solar", "Risen", "Canadian", "Jinko", "Maxeon", "Ronma", "Longi", "DMEGC"];
-export const tiposSistema = ["On-Grid", "Híbrido", "Bombeamento Solar"] as const;
+export const inversoresPadrao = ["Solis", "Huawei", "Deye", "Auxsol", "FoxEss", "Hoymiles", "Growatt", "Fronius", "Sungrow", "LuxPower", "Outro"];
+export const paineisPadrao = ["Honor Solar", "Astronergy", "Gokin", "Osda", "JA Solar", "Risen", "Canadian", "Jinko", "Maxeon", "Ronma", "Longi", "DMEGC", "Outro"];
+export const tiposSistema = ["On-Grid", "Híbrido", "Bombeamento Solar", "Avulso"] as const;
+export const estruturasAvulso = ["Telhado Metálico", "Fibrocimento", "Solo"] as const;
 export const bateriasPadrao = [
   "UniPower",
   "Pylontech",
