@@ -177,9 +177,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     doc.setFont(undefined, 'normal');
     const text =
       'Escopo: O valor do kit já inclui a instalação dos equipamentos. Não estão inclusos materiais como canos, conexões e cabos elétricos, pois cada local exige distâncias diferentes e dependem de medição no campo.';
-    const lines = doc.splitTextToSize(text, width);
-    doc.text(lines, x, y);
-    return lines.length * 4.1;
+    doc.text(doc.splitTextToSize(text, width), x, y);
   };
 
   // --- PÁGINA 1: APRESENTAÇÃO DA EMPRESA (ON-GRID / HÍBRIDO) ---
@@ -679,13 +677,13 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
           } catch {}
         }
 
-        let y = 46;
+        let y = 48;
         doc.setTextColor(40);
         doc.setFontSize(12);
         doc.setFont(undefined, 'bold');
         doc.text('PROPOSTA TÉCNICO-COMERCIAL — BOMBEAMENTO SOLAR', 15, y);
 
-        y += 8;
+        y += 9;
         doc.setFontSize(9);
         doc.setFont(undefined, 'normal');
         doc.text(`Cliente: ${clientName || 'Não identificado'}`, 15, y);
@@ -695,49 +693,49 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         y += 5;
         doc.text(`Data: ${new Date(quoteDate).toLocaleDateString('pt-BR')}  |  Sistema: ${systemType}`, 15, y);
 
-        y += 10;
-        const specBoxH = 68;
+        y += 12;
         doc.setFillColor(248, 250, 252);
-        doc.rect(15, y, 180, specBoxH, 'F');
+        doc.rect(15, y, 180, 74, 'F');
         doc.setTextColor(...theme);
         doc.setFontSize(10.5);
         doc.setFont(undefined, 'bold');
-        doc.text('ESPECIFICAÇÕES DO CONJUNTO', 20, y + 8.5);
+        doc.text('ESPECIFICAÇÕES DO CONJUNTO', 20, y + 9);
 
         doc.setTextColor(51, 65, 85);
-        doc.setFontSize(9.1);
+        doc.setFontSize(9.2);
         doc.setFont(undefined, 'normal');
-        doc.text(`• Placa (Marca / Potência): ${pumpPanelBrand || '---'} — ${pumpPanelPower || '---'} Wp`, 20, y + 18);
-        doc.text(`• Bomba (Marca / Potência): ${pumpBrand || '---'} — ${pumpPower || '---'}`, 20, y + 26);
-        doc.text(`• Altura Manométrica: ${pumpHeadMeters || '---'} m`, 20, y + 34);
-        doc.text(`• Água por Dia: ${dailyWaterLiters || '---'} L/dia`, 20, y + 42);
-        doc.text('• Incluso: Kit de equipamentos + instalação dos equipamentos', 20, y + 50);
-        doc.text('• Não incluso: Canos, conexões e cabos elétricos (medição no local)', 20, y + 57.5);
-        doc.text('• Dimensionamento: Validado conforme tabela/simulador do fabricante', 20, y + 64.5);
+        doc.text(`• Placa (Marca / Potência): ${pumpPanelBrand || '---'} — ${pumpPanelPower || '---'} Wp`, 20, y + 19);
+        doc.text(`• Bomba (Marca / Potência): ${pumpBrand || '---'} — ${pumpPower || '---'}`, 20, y + 27.5);
+        doc.text(`• Altura Manométrica: ${pumpHeadMeters || '---'} m`, 20, y + 36);
+        doc.text(`• Água por Dia: ${dailyWaterLiters || '---'} L/dia`, 20, y + 44.5);
+        doc.text('• Incluso: Kit de equipamentos + instalação dos equipamentos', 20, y + 53);
+        doc.text('• Não incluso: Canos, conexões e cabos elétricos (medição no local)', 20, y + 61.5);
+        doc.text('• Dimensionamento: Validado conforme tabela/simulador do fabricante', 20, y + 70);
 
-        y += specBoxH + 12;
-        const totalBoxH = 18;
+        y += 88;
         doc.setFillColor(...theme);
-        doc.rect(15, y, 180, totalBoxH, 'F');
+        doc.rect(15, y, 180, 18, 'F');
         doc.setTextColor(255);
         doc.setFontSize(13);
         doc.setFont(undefined, 'bold');
         doc.text(`VALOR TOTAL À VISTA: ${formatCurrency(totalInvest)}`, 25, y + 11.5);
 
-        y += totalBoxH + 10;
         if (cardInstallments > 1) {
+          y += 23;
           doc.setTextColor(30, 41, 59);
           doc.setFontSize(9.8);
           doc.setFont(undefined, 'bold');
-          const cardText = `Cartão de Crédito: ${cardInstallments}x de ${formatCurrency(cardInstallmentValue)} (Total estimado: ${formatCurrency(cardTotalInvest)})`;
-          const cardLines = doc.splitTextToSize(cardText, 180);
-          doc.text(cardLines, 15, y);
-          y += cardLines.length * 5.2 + 8;
+          doc.text(
+            `Cartão de Crédito: ${cardInstallments}x de ${formatCurrency(cardInstallmentValue)} (Total estimado: ${formatCurrency(cardTotalInvest)})`,
+            15,
+            y
+          );
         }
 
-        const scopeHeight = drawScopeNote(doc, 15, y, 180);
+        y += 14;
+        drawScopeNote(doc, 15, y, 180);
 
-        y += scopeHeight + 10;
+        y += 18;
         doc.setTextColor(100, 116, 139);
         doc.setFontSize(8);
         doc.text('* Orçamento válido por 7 dias. Sujeito à disponibilidade de estoque do fornecedor.', 15, y);
@@ -911,16 +909,15 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.text(`TOTAL A VISTA: ${formatCurrency(totalInvest)}`, 25, y + 10);
 
       if (cardInstallments > 1) {
-        y += 23;
+        y += 21;
         doc.setTextColor(30, 41, 59);
         doc.setFontSize(8.8);
         doc.setFont(undefined, 'bold');
-        const cardLines = doc.splitTextToSize(
+        doc.text(
           `Cartão de Crédito: ${cardInstallments}x de ${formatCurrency(cardInstallmentValue)} (Total estimado: ${formatCurrency(cardTotalInvest)})`,
-          180
+          15,
+          y
         );
-        doc.text(cardLines, 15, y);
-        y += cardLines.length * 4.5 - 4;
       }
 
       y += 14;
@@ -995,9 +992,9 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       }
 
       y += 6;
-      const scopeHeight = drawScopeNote(doc, 15, y, 180);
+      drawScopeNote(doc, 15, y, 180);
 
-      y += scopeHeight + 6;
+      y += 14;
       doc.setFontSize(7);
       doc.setTextColor(150);
       doc.text('* ORÇAMENTO VÁLIDO POR 7 DIAS.', 15, y);
@@ -1867,4 +1864,4 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       </div>
     </div>
   );
-  {
+}
