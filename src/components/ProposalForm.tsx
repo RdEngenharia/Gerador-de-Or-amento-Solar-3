@@ -171,12 +171,19 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const getImageFormat = (dataUrl: string): 'JPEG' | 'PNG' =>
     dataUrl.includes('image/jpeg') || dataUrl.includes('image/jpg') ? 'JPEG' : 'PNG';
 
-  const drawScopeNote = (doc: jsPDF, x: number, y: number, width: number) => {
+  const drawScopeNote = (
+    doc: jsPDF,
+    x: number,
+    y: number,
+    width: number,
+    isPumpScope = false
+  ) => {
     doc.setTextColor(100, 116, 139);
     doc.setFontSize(7.6);
     doc.setFont(undefined, 'normal');
-    const text =
-      'Escopo: O valor do kit já inclui a instalação dos equipamentos. Não estão inclusos materiais como canos, conexões e cabos elétricos, pois cada local exige distâncias diferentes e dependem de medição no campo.';
+    const text = isPumpScope
+      ? 'Escopo: O valor do kit já inclui a instalação dos equipamentos. Não estão inclusos materiais como canos, conexões e cabos elétricos, pois cada local exige distâncias diferentes e dependem de medição no campo.'
+      : 'Escopo: O orçamento contempla os equipamentos, a instalação e o acompanhamento da homologação conforme condições da proposta. Adequações de padrão de entrada, serviços civis extras ou materiais fora do escopo seguem medição técnica.';
     doc.text(doc.splitTextToSize(text, width), x, y);
   };
 
@@ -720,7 +727,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         doc.setFont(undefined, 'bold');
         doc.text(`VALOR TOTAL À VISTA: ${formatCurrency(totalInvest)}`, 25, y + 11.5);
 
-        // Avança após a barra verde (y + 18) com margem limpa antes do cartão ou do escopo
         y += 28;
         if (cardInstallments > 1) {
           doc.setTextColor(30, 41, 59);
@@ -734,7 +740,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
           y += cardLines.length * 5.2 + 9;
         }
 
-        drawScopeNote(doc, 15, y, 180);
+        drawScopeNote(doc, 15, y, 180, true);
 
         y += 20;
         doc.setTextColor(100, 116, 139);
@@ -993,7 +999,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       }
 
       y += 6;
-      drawScopeNote(doc, 15, y, 180);
+      drawScopeNote(doc, 15, y, 180, false);
 
       y += 14;
       doc.setFontSize(7);
@@ -1835,7 +1841,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                   </p>
                 )}
                 <p className="text-xs text-orange-200 font-bold uppercase tracking-widest">
-                  Inclui instalação dos equipamentos • Canos e cabos sob medição
+                  Inclui instalação e homologação • Adequações sob medição
                 </p>
               </div>
             </div>
