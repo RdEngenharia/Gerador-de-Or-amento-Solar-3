@@ -4,7 +4,7 @@ import { CompanyConfig, CompensationUnit, SystemType } from '../types';
 import { PumpFormData } from '../components/PumpFieldsSection';
 
 export interface GenerateProposalPdfParams {
-  companyConfig: CompanyConfig;
+  companyConfig: CompanyConfig & { pumpKitImage?: string; pumpImage?: string };
   systemType: SystemType;
   clientName: string;
   clientDoc: string;
@@ -63,11 +63,7 @@ const drawScopeNote = (doc: jsPDF, x: number, y: number, width: number) => {
   doc.text(doc.splitTextToSize(text, width), x, y);
 };
 
-const drawPresentationPage = (
-  doc: jsPDF,
-  theme: [number, number, number],
-  config: CompanyConfig
-) => {
+const drawPresentationPage = (doc: jsPDF, theme: [number, number, number], config: CompanyConfig) => {
   const pageWidth = 210;
   const pageHeight = 297;
   const margin = 15;
@@ -120,19 +116,19 @@ const drawPresentationPage = (
         const boxY = 6.5;
         const boxW = 43;
         const boxH = 29;
-
         doc.setFillColor(255, 255, 255);
         doc.roundedRect(boxX, boxY, boxW, boxH, 3, 3, 'F');
-
         const props = doc.getImageProperties(config.logo);
         const pad = 2.5;
         const ratio = Math.min((boxW - pad * 2) / props.width, (boxH - pad * 2) / props.height);
-        const drawW = props.width * ratio;
-        const drawH = props.height * ratio;
-        const drawX = boxX + (boxW - drawW) / 2;
-        const drawY = boxY + (boxH - drawH) / 2;
-
-        doc.addImage(config.logo, getImageFormat(config.logo), drawX, drawY, drawW, drawH);
+        doc.addImage(
+          config.logo,
+          getImageFormat(config.logo),
+          boxX + (boxW - props.width * ratio) / 2,
+          boxY + (boxH - props.height * ratio) / 2,
+          props.width * ratio,
+          props.height * ratio
+        );
       } catch {}
     }
   }
@@ -154,22 +150,10 @@ const drawPresentationPage = (
   y += introLines.length * 4.6 + 6;
 
   const cards = [
-    {
-      title: 'Equipamentos certificados',
-      text: 'Trabalhamos com equipamentos que possuem certificação/registro aplicável no INMETRO.',
-    },
-    {
-      title: 'Instalação certificada',
-      text: 'Execução da instalação com atenção aos critérios técnicos e às boas práticas do serviço.',
-    },
-    {
-      title: 'Orçamento completo',
-      text: 'O orçamento contempla os materiais necessários à instalação e o processo de homologação junto à concessionária.',
-    },
-    {
-      title: 'Pós-venda',
-      text: 'Seguimos disponíveis após a entrega para orientar e prestar suporte ao cliente.',
-    },
+    { title: 'Equipamentos certificados', text: 'Trabalhamos com equipamentos que possuem certificação/registro aplicável no INMETRO.' },
+    { title: 'Instalação certificada', text: 'Execução da instalação com atenção aos critérios técnicos e às boas práticas do serviço.' },
+    { title: 'Orçamento completo', text: 'O orçamento contempla os materiais necessários à instalação e o processo de homologação junto à concessionária.' },
+    { title: 'Pós-venda', text: 'Seguimos disponíveis após a entrega para orientar e prestar suporte ao cliente.' },
   ];
 
   const gap = 6.5;
@@ -181,19 +165,15 @@ const drawPresentationPage = (
     const row = Math.floor(idx / 2);
     const x = margin + col * (cardW + gap);
     const cy = y + row * (cardH + gap);
-
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(226, 232, 240);
     doc.roundedRect(x, cy, cardW, cardH, 3, 3, 'FD');
-
     doc.setFillColor(...theme);
     doc.rect(x, cy, 3, cardH, 'F');
-
     doc.setTextColor(15, 23, 42);
     doc.setFontSize(9.8);
     doc.setFont(undefined, 'bold');
     doc.text(card.title, x + 6.5, cy + 8.5);
-
     doc.setTextColor(71, 85, 105);
     doc.setFontSize(8.2);
     doc.setFont(undefined, 'normal');
@@ -201,7 +181,6 @@ const drawPresentationPage = (
   });
 
   y += cardH * 2 + gap + 9;
-
   doc.setTextColor(30, 41, 59);
   doc.setFontSize(12.5);
   doc.setFont(undefined, 'bold');
@@ -228,56 +207,21 @@ const drawPresentationPage = (
     steps.forEach((item, i) => {
       const x = margin + i * (stepW + arrowGap);
       const isLast = i === steps.length - 1;
-
-      if (isLast) {
-        doc.setFillColor(...theme);
-        doc.setDrawColor(...darkTheme);
-      } else {
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(...borderTheme);
-      }
+      doc.setFillColor(...(isLast ? theme : ([248, 250, 252] as [number, number, number])));
+      doc.setDrawColor(...(isLast ? darkTheme : borderTheme));
       doc.roundedRect(x, y, stepW, stepH, 2.5, 2.5, 'FD');
-
-      if (isLast) {
-        doc.setFillColor(255, 255, 255);
-        doc.roundedRect(x + 2, y + 2.5, stepW - 4, 5.5, 1.5, 1.5, 'F');
-        doc.setTextColor(...theme);
-      } else {
-        doc.setFillColor(...softTheme);
-        doc.roundedRect(x + 2, y + 2.5, stepW - 4, 5.5, 1.5, 1.5, 'F');
-        doc.setTextColor(...darkTheme);
-      }
-      doc.setFontSize(6.2);
-      doc.setFont(undefined, 'bold');
-      doc.text(item.time, x + stepW / 2, y + 6.4, { align: 'center' });
-
       doc.setTextColor(isLast ? 255 : 15, isLast ? 255 : 23, isLast ? 255 : 42);
       doc.setFontSize(6.8);
       doc.setFont(undefined, 'bold');
       doc.text(doc.splitTextToSize(item.step, stepW - 3), x + stepW / 2, y + 13.5, { align: 'center' });
-
       doc.setTextColor(isLast ? 241 : 71, isLast ? 245 : 85, isLast ? 249 : 105);
       doc.setFontSize(6.0);
       doc.setFont(undefined, 'normal');
       doc.text(doc.splitTextToSize(item.desc, stepW - 3), x + stepW / 2, y + 24.5, { align: 'center' });
-
-      if (!isLast) {
-        const arrowStartX = x + stepW + 0.7;
-        const arrowEndX = x + stepW + arrowGap - 1.5;
-        const arrowY = y + stepH / 2;
-
-        doc.setDrawColor(...theme);
-        doc.setFillColor(...theme);
-        doc.setLineWidth(0.7);
-        doc.line(arrowStartX, arrowY, arrowEndX, arrowY);
-        doc.triangle(arrowEndX, arrowY - 1.8, arrowEndX + 2.2, arrowY, arrowEndX, arrowY + 1.8, 'F');
-        doc.setLineWidth(0.2);
-      }
     });
   }
 
   y += stepH + 9;
-
   doc.setTextColor(30, 41, 59);
   doc.setFontSize(12.5);
   doc.setFont(undefined, 'bold');
@@ -305,45 +249,28 @@ const drawPresentationPage = (
   const wCardW = (contentWidth - wGap * (warranties.length - 1)) / warranties.length;
   const wCardH = 30;
 
-  if (config.warrantyImage && config.warrantyImage.startsWith('data:image/')) {
-    try {
-      doc.addImage(config.warrantyImage, getImageFormat(config.warrantyImage), margin, y, contentWidth, wCardH);
-    } catch {}
-  } else {
-    warranties.forEach((item, i) => {
-      const x = margin + i * (wCardW + wGap);
-      doc.setFillColor(...softTheme);
-      doc.setDrawColor(...borderTheme);
-      doc.roundedRect(x, y, wCardW, wCardH, 3, 3, 'FD');
-
-      doc.setTextColor(...theme);
-      doc.setFontSize(9.8);
-      doc.setFont(undefined, 'bold');
-      doc.text(item.value, x + wCardW / 2, y + 11.5, { align: 'center' });
-
-      doc.setTextColor(51, 65, 85);
-      doc.setFontSize(6.9);
-      doc.setFont(undefined, 'normal');
-      doc.text(doc.splitTextToSize(item.label, wCardW - 3), x + wCardW / 2, y + 19, { align: 'center' });
-    });
-  }
-
-  y += wCardH + 5.5;
-  doc.setTextColor(100, 116, 139);
-  doc.setFontSize(7.6);
-  const warrantyNote =
-    'As garantias das baterias de lítio, inversores, microinversores e painéis solares são concedidas pelos fabricantes e seguem os prazos e condições estabelecidos por cada um.';
-  doc.text(doc.splitTextToSize(warrantyNote, contentWidth), margin, y);
+  warranties.forEach((item, i) => {
+    const x = margin + i * (wCardW + wGap);
+    doc.setFillColor(...softTheme);
+    doc.setDrawColor(...borderTheme);
+    doc.roundedRect(x, y, wCardW, wCardH, 3, 3, 'FD');
+    doc.setTextColor(...theme);
+    doc.setFontSize(9.8);
+    doc.setFont(undefined, 'bold');
+    doc.text(item.value, x + wCardW / 2, y + 11.5, { align: 'center' });
+    doc.setTextColor(51, 65, 85);
+    doc.setFontSize(6.9);
+    doc.setFont(undefined, 'normal');
+    doc.text(doc.splitTextToSize(item.label, wCardW - 3), x + wCardW / 2, y + 19, { align: 'center' });
+  });
 
   const footerY = pageHeight - 32;
   doc.setFillColor(15, 23, 42);
   doc.rect(0, footerY, pageWidth, 32, 'F');
-
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(11.5);
   doc.setFont(undefined, 'bold');
   doc.text('Vamos conversar sobre seu projeto?', margin, footerY + 11);
-
   doc.setTextColor(203, 213, 225);
   doc.setFontSize(8.5);
   doc.setFont(undefined, 'normal');
@@ -354,11 +281,7 @@ const drawPresentationPage = (
   );
 };
 
-const drawPumpPresentationPage = (
-  doc: jsPDF,
-  theme: [number, number, number],
-  config: CompanyConfig
-) => {
+const drawPumpPresentationPage = (doc: jsPDF, theme: [number, number, number], config: CompanyConfig) => {
   const pageWidth = 210;
   const pageHeight = 297;
   const margin = 15;
@@ -388,18 +311,13 @@ const drawPumpPresentationPage = (
     doc.rect(0, 0, pageWidth, 42, 'F');
     doc.setFillColor(...darkTheme);
     doc.rect(0, 39, pageWidth, 3, 'F');
-
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(20);
     doc.setFont(undefined, 'bold');
     doc.text(config.razao || 'RD Engenharia', margin, 17);
-
     doc.setFontSize(9.5);
     doc.setFont(undefined, 'normal');
     doc.text('Bombeamento Solar para o Campo', margin, 26);
-
-    doc.setFontSize(8.2);
-    doc.text('Captação e transferência de água direto com energia do sol.', margin, 33.5);
   }
 
   let y = 55;
@@ -434,19 +352,15 @@ const drawPumpPresentationPage = (
     const row = Math.floor(idx / 2);
     const x = margin + col * (cardW + gap);
     const cy = y + row * (cardH + gap);
-
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(226, 232, 240);
     doc.roundedRect(x, cy, cardW, cardH, 3, 3, 'FD');
-
     doc.setFillColor(...theme);
     doc.rect(x, cy, 3, cardH, 'F');
-
     doc.setTextColor(15, 23, 42);
     doc.setFontSize(9.8);
     doc.setFont(undefined, 'bold');
     doc.text(card.title, x + 6.5, cy + 8.5);
-
     doc.setTextColor(71, 85, 105);
     doc.setFontSize(8.2);
     doc.setFont(undefined, 'normal');
@@ -454,7 +368,6 @@ const drawPumpPresentationPage = (
   });
 
   y += cardH * 2 + gap + 10;
-
   doc.setTextColor(30, 41, 59);
   doc.setFontSize(12.5);
   doc.setFont(undefined, 'bold');
@@ -462,50 +375,33 @@ const drawPumpPresentationPage = (
   y += 6;
 
   const faqs = [
-    {
-      q: 'Como o sistema funciona sem energia da rede?',
-      a: 'Os painéis solares alimentam o controlador/bomba durante as horas de sol, recalcando a água para caixa d’água ou reservatório.',
-    },
-    {
-      q: 'E nos dias nublados ou à noite?',
-      a: 'A vazão acompanha a radiação solar do dia; por isso, recomenda-se dimensionar reservatório com autonomia para o consumo diário.',
-    },
-    {
-      q: 'Quais dados definem o kit correto?',
-      a: 'Altura manométrica total (profundidade + desnível + perdas), volume diário desejado (L/dia) e potência de placa/bomba.',
-    },
-    {
-      q: 'Qual a manutenção necessária?',
-      a: 'Limpeza periódica dos módulos, verificação das conexões elétricas e acompanhamento do nível do reservatório.',
-    },
+    { q: 'Como o sistema funciona sem energia da rede?', a: 'Os painéis solares alimentam o controlador/bomba durante as horas de sol, recalcando a água para caixa d’água ou reservatório.' },
+    { q: 'E nos dias nublados ou à noite?', a: 'A vazão acompanha a radiação solar do dia; por isso, recomenda-se dimensionar reservatório com autonomia para o consumo diário.' },
+    { q: 'Quais dados definem o kit correto?', a: 'Altura manométrica total (profundidade + desnível + perdas), volume diário desejado (L/dia) e potência de placa/bomba.' },
+    { q: 'Qual a manutenção necessária?', a: 'Limpeza periódica dos módulos, verificação das conexões elétricas e acompanhamento do nível do reservatório.' },
   ];
 
   faqs.forEach((item) => {
     doc.setFillColor(...softTheme);
     doc.roundedRect(margin, y, contentWidth, 21, 2.5, 2.5, 'F');
-
     doc.setTextColor(...darkTheme);
     doc.setFontSize(8.8);
     doc.setFont(undefined, 'bold');
     doc.text(`• ${item.q}`, margin + 4, y + 6.5);
-
     doc.setTextColor(51, 65, 85);
     doc.setFontSize(8.0);
     doc.setFont(undefined, 'normal');
     doc.text(doc.splitTextToSize(item.a, contentWidth - 8), margin + 4, y + 12.5);
-
     y += 24;
   });
 
   const footerY = pageHeight - 32;
   doc.setFillColor(15, 23, 42);
   doc.rect(0, footerY, pageWidth, 32, 'F');
-
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(11.5);
   doc.setFont(undefined, 'bold');
   doc.text('Vamos conversar sobre seu projeto?', margin, footerY + 11);
-
   doc.setTextColor(203, 213, 225);
   doc.setFontSize(8.5);
   doc.setFont(undefined, 'normal');
@@ -566,101 +462,173 @@ export async function generateProposalPDF(params: GenerateProposalPdfParams): Pr
     drawPumpPresentationPage(doc, theme, companyConfig);
     doc.addPage();
 
+    // Cabeçalho da 2.ª folha
     doc.setFillColor(...theme);
-    doc.rect(0, 0, 210, 35, 'F');
+    doc.rect(0, 0, 210, 34, 'F');
     doc.setTextColor(255);
-    doc.setFontSize(20);
-    doc.text(companyConfig.razao || 'RD Engenharia', 15, 12);
+    doc.setFontSize(18);
+    doc.setFont(undefined, 'bold');
+    doc.text(companyConfig.razao || 'RD Engenharia', 15, 13);
 
     doc.setFontSize(8);
-    doc.text(`CNPJ: ${companyConfig.cnpj || 'Não informado'}`, 15, 18);
-    doc.text(`WhatsApp: ${companyConfig.tel || 'Não informado'}`, 15, 23);
-    doc.text('Soluções em Bombeamento Solar', 15, 28);
+    doc.setFont(undefined, 'normal');
+    doc.text(`CNPJ: ${companyConfig.cnpj || 'Não informado'}  |  WhatsApp: ${companyConfig.tel || 'Não informado'}`, 15, 21);
+    doc.text('Proposta Técnico-Comercial — Bombeamento Solar', 15, 27);
 
     if (companyConfig.logo) {
       try {
-        doc.addImage(companyConfig.logo, getImageFormat(companyConfig.logo), 165, 3, 30, 25);
+        doc.addImage(companyConfig.logo, getImageFormat(companyConfig.logo), 166, 4, 29, 25);
       } catch {}
     }
 
-    let y = 48;
-    doc.setTextColor(40);
-    doc.setFontSize(12);
-    doc.setFont(undefined, 'bold');
-    doc.text('PROPOSTA TÉCNICO-COMERCIAL — BOMBEAMENTO SOLAR', 15, y);
-
-    y += 9;
-    doc.setFontSize(9);
-    doc.setFont(undefined, 'normal');
-    doc.text(`Cliente: ${clientName || 'Não identificado'}`, 15, y);
-    doc.text(`Doc: ${clientDoc || '---'}`, 120, y);
-    y += 5;
-    doc.text(`Endereço: ${clientAddress || '---'}`, 15, y);
-    y += 5;
-    doc.text(`Data: ${new Date(quoteDate).toLocaleDateString('pt-BR')}  |  Sistema: ${systemType}`, 15, y);
-
-    y += 12;
+    // Dados do cliente
+    let y = 45;
     doc.setFillColor(248, 250, 252);
-    doc.rect(15, y, 180, 74, 'F');
-    doc.setTextColor(...theme);
-    doc.setFontSize(10.5);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(15, y, 180, 20, 2.5, 2.5, 'FD');
+    doc.setTextColor(30, 41, 59);
+    doc.setFontSize(8.5);
     doc.setFont(undefined, 'bold');
-    doc.text('ESPECIFICAÇÕES DO CONJUNTO', 20, y + 9);
+    doc.text(`Cliente: ${clientName || 'Não identificado'}`, 20, y + 7.5);
+    doc.setFont(undefined, 'normal');
+    doc.text(`Doc: ${clientDoc || '---'}`, 125, y + 7.5);
+    doc.text(`Endereço: ${clientAddress || '---'}`, 20, y + 14.5);
+    doc.text(`Data: ${new Date(quoteDate).toLocaleDateString('pt-BR')}`, 152, y + 14.5);
+
+    // Bloco 1: O que faz parte do kit (esquerda) + Foto do kit (direita)
+    y += 27;
+    const leftW = 116;
+    const rightX = 136;
+    const rightW = 59;
+    const kitBoxH = 68;
+
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(15, y, leftW, kitBoxH, 3, 3, 'FD');
+    doc.setFillColor(...theme);
+    doc.rect(15, y, leftW, 8.5, 'F');
+    doc.setTextColor(255);
+    doc.setFontSize(8.5);
+    doc.setFont(undefined, 'bold');
+    doc.text('1. COMPOSIÇÃO DO KIT (INCLUSO NO ORÇAMENTO)', 19, y + 5.7);
+
+    const panelQtyLabel = pumpData.pumpPanelQty ? `${pumpData.pumpPanelQty}x ` : '';
+    const kitItems = [
+      `• Placas solares: ${panelQtyLabel}${pumpData.pumpPanelBrand || '---'} (${pumpData.pumpPanelPower || '---'} Wp)`,
+      `• Bomba solar: ${pumpData.pumpBrand || '---'} (${pumpData.pumpPower || '---'})`,
+      `• Altura manométrica: ${pumpData.pumpHeadMeters || '---'} m`,
+      `• Vazão/consumo diário: ${pumpData.dailyWaterLiters || '---'} L/dia`,
+      `• Mão de obra: Instalação completa dos equipamentos`,
+    ];
 
     doc.setTextColor(51, 65, 85);
-    doc.setFontSize(9.2);
+    doc.setFontSize(8.4);
     doc.setFont(undefined, 'normal');
-    doc.text(`• Placa (Marca / Potência): ${pumpData.pumpPanelBrand || '---'} — ${pumpData.pumpPanelPower || '---'} Wp`, 20, y + 19);
-    doc.text(`• Bomba (Marca / Potência): ${pumpData.pumpBrand || '---'} — ${pumpData.pumpPower || '---'}`, 20, y + 27.5);
-    doc.text(`• Altura Manométrica: ${pumpData.pumpHeadMeters || '---'} m`, 20, y + 36);
-    doc.text(`• Água por Dia: ${pumpData.dailyWaterLiters || '---'} L/dia`, 20, y + 44.5);
-    doc.text('• Incluso: Kit de equipamentos + instalação dos equipamentos', 20, y + 53);
-    doc.text('• Não incluso: Canos, conexões e cabos elétricos (medição no local)', 20, y + 61.5);
-    doc.text('• Dimensionamento: Validado conforme tabela/simulador do fabricante', 20, y + 70);
+    kitItems.forEach((line, idx) => {
+      doc.text(doc.splitTextToSize(line, leftW - 8), 19, y + 16.5 + idx * 10);
+    });
 
-    y += 88;
-    doc.setFillColor(...theme);
-    doc.rect(15, y, 180, 18, 'F');
-    doc.setTextColor(255);
-    doc.setFontSize(13);
+    // Foto do kit anexada
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(rightX, y, rightW, kitBoxH, 3, 3, 'FD');
+    doc.setTextColor(30, 41, 59);
+    doc.setFontSize(7.5);
     doc.setFont(undefined, 'bold');
-    doc.text(`VALOR TOTAL À VISTA: ${formatCurrency(totalInvest)}`, 25, y + 11.5);
+    doc.text('FOTO DO KIT', rightX + rightW / 2, y + 7, { align: 'center' });
+
+    const pumpPhoto = pumpData.pumpKitImage || companyConfig.pumpKitImage || companyConfig.pumpImage;
+    if (pumpPhoto && pumpPhoto.startsWith('data:image/')) {
+      try {
+        const props = doc.getImageProperties(pumpPhoto);
+        const boxPad = 4;
+        const availW = rightW - boxPad * 2;
+        const availH = kitBoxH - 18;
+        const ratio = Math.min(availW / props.width, availH / props.height);
+        const drawW = props.width * ratio;
+        const drawH = props.height * ratio;
+        doc.addImage(
+          pumpPhoto,
+          getImageFormat(pumpPhoto),
+          rightX + (rightW - drawW) / 2,
+          y + 11 + (availH - drawH) / 2,
+          drawW,
+          drawH
+        );
+      } catch {}
+    } else {
+      doc.setTextColor(148, 163, 184);
+      doc.setFontSize(7.5);
+      doc.setFont(undefined, 'normal');
+      doc.text('Foto do kit não anexada', rightX + rightW / 2, y + kitBoxH / 2 + 2, { align: 'center' });
+    }
+
+    // Bloco 2: Escopo (Incluso x Não Incluso)
+    y += kitBoxH + 7;
+    const scopeH = 38;
+    doc.setFillColor(254, 252, 232);
+    doc.setDrawColor(253, 224, 71);
+    doc.roundedRect(15, y, 180, scopeH, 3, 3, 'FD');
+    doc.setTextColor(120, 53, 15);
+    doc.setFontSize(8.8);
+    doc.setFont(undefined, 'bold');
+    doc.text('2. O QUE ESTÁ INCLUSO X O QUE NÃO ESTÁ INCLUSO', 20, y + 8);
+
+    doc.setTextColor(30, 41, 59);
+    doc.setFontSize(8.2);
+    doc.setFont(undefined, 'normal');
+    doc.text('INCLUSO: Kit de bombeamento (placas + bomba) + instalação dos equipamentos.', 20, y + 17.5);
+    doc.text(
+      'NÃO INCLUSO: Canos, conexões hidráulicas e cabos elétricos (variam por distância e dependem de medição no local).',
+      20,
+      y + 26.5
+    );
+    doc.setFontSize(7.6);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Dimensionamento validado conforme tabela/simulador do fabricante.', 20, y + 34);
+
+    // Bloco 3: Resumo financeiro
+    y += scopeH + 8;
+    doc.setFillColor(...theme);
+    doc.roundedRect(15, y, 180, 22, 3, 3, 'F');
+    doc.setTextColor(255);
+    doc.setFontSize(13.5);
+    doc.setFont(undefined, 'bold');
+    doc.text(`VALOR TOTAL À VISTA (KIT + INSTALAÇÃO): ${formatCurrency(totalInvest)}`, 22, y + 13.8);
 
     if (cardInstallments > 1) {
-      y += 23;
-      doc.setTextColor(30, 41, 59);
-      doc.setFontSize(9.8);
+      y += 28;
+      doc.setFillColor(241, 245, 249);
+      doc.roundedRect(15, y, 180, 14, 2.5, 2.5, 'F');
+      doc.setTextColor(15, 23, 42);
+      doc.setFontSize(9.2);
       doc.setFont(undefined, 'bold');
       doc.text(
         `Cartão de Crédito: ${cardInstallments}x de ${formatCurrency(cardInstallmentValue)} (Total estimado: ${formatCurrency(cardTotalInvest)})`,
-        15,
-        y
+        20,
+        y + 9.2
       );
     }
 
-    y += 14;
-    drawScopeNote(doc, 15, y, 180);
-
-    y += 18;
+    y += 24;
     doc.setTextColor(100, 116, 139);
     doc.setFontSize(8);
+    doc.setFont(undefined, 'normal');
     doc.text('* Orçamento válido por 7 dias. Sujeito à disponibilidade de estoque do fornecedor.', 15, y);
 
     doc.save(`Proposta_Bombeamento_${clientName || 'RD_Solar'}.pdf`);
     return;
   }
 
+  // Fluxo On-Grid / Híbrido (inalterado)
   const qtd = overrideQtdP ? Number(overrideQtdP) : calculatedQtdP || 0;
   const totalKwp = ((qtd * Number(panelPower)) / 1000).toFixed(2);
-
   const custoKwhInjetado = 0.22;
   const taxaMinima = 50.0;
-
   const mediaUG =
     consumptionType === 'media'
       ? parseFloat(avgConsumption || '0')
       : monthlyConsumptions.reduce((a, b) => Number(a) + Number(b), 0) / 12;
-
   const injetadoUG = mediaUG * (1 - simultaneity);
   const faturaUG = Math.max(taxaMinima, injetadoUG * custoKwhInjetado);
 
@@ -672,7 +640,6 @@ export async function generateProposalPDF(params: GenerateProposalPdfParams): Pr
   doc.setTextColor(255);
   doc.setFontSize(20);
   doc.text(companyConfig.razao, 15, 12);
-
   doc.setFontSize(8);
   doc.text(`CNPJ: ${companyConfig.cnpj || 'Não informado'}`, 15, 18);
   doc.text(`WhatsApp: ${companyConfig.tel || 'Não informado'}`, 15, 23);
@@ -708,7 +675,6 @@ export async function generateProposalPDF(params: GenerateProposalPdfParams): Pr
           ? Array(12).fill(avgConsumption)
           : monthlyConsumptions.map((v) => Number(v));
       const genData = Array(12).fill((qtd * Number(panelPower) * cityHsp * 30 * 0.8) / 1000);
-
       const chart = new Chart(ctx, {
         type: 'bar',
         data: {
@@ -720,19 +686,16 @@ export async function generateProposalPDF(params: GenerateProposalPdfParams): Pr
         },
         options: { animation: false, responsive: false, devicePixelRatio: 2 },
       });
-
-      const chartImg = chart.toBase64Image();
-      doc.addImage(chartImg, 'PNG', 15, y + 4, 180, 50);
+      doc.addImage(chart.toBase64Image(), 'PNG', 15, y + 4, 180, 50);
       chart.destroy();
     }
   }
 
   y += 60;
-
   const activeInverterImg = selectedInverterPhoto || companyConfig.inverterImage;
   const activeBatteryImg = selectedBatteryPhoto || companyConfig.batteryImage;
-
   const specBoxHeight = isHybrid ? 46 : 40;
+
   doc.setFillColor(248, 250, 252);
   doc.rect(15, y, 180, specBoxHeight, 'F');
   doc.setTextColor(...theme);
@@ -755,23 +718,16 @@ export async function generateProposalPDF(params: GenerateProposalPdfParams): Pr
   }
 
   if (companyConfig.panelImage) {
-    try {
-      doc.addImage(companyConfig.panelImage, getImageFormat(companyConfig.panelImage), 165, y + 8, 20, 20);
-    } catch {}
+    try { doc.addImage(companyConfig.panelImage, getImageFormat(companyConfig.panelImage), 165, y + 8, 20, 20); } catch {}
   }
   if (activeInverterImg) {
-    try {
-      doc.addImage(activeInverterImg, getImageFormat(activeInverterImg), 140, y + 8, 20, 20);
-    } catch {}
+    try { doc.addImage(activeInverterImg, getImageFormat(activeInverterImg), 140, y + 8, 20, 20); } catch {}
   }
   if (isHybrid && activeBatteryImg) {
-    try {
-      doc.addImage(activeBatteryImg, getImageFormat(activeBatteryImg), 115, y + 8, 20, 20);
-    } catch {}
+    try { doc.addImage(activeBatteryImg, getImageFormat(activeBatteryImg), 115, y + 8, 20, 20); } catch {}
   }
 
   y += specBoxHeight + 8;
-
   doc.setTextColor(...theme);
   doc.setFontSize(10);
   doc.setFont(undefined, 'bold');
@@ -782,7 +738,6 @@ export async function generateProposalPDF(params: GenerateProposalPdfParams): Pr
   doc.setFont(undefined, 'normal');
   y += 6;
   doc.text(`Unidade Geradora (${ugContract || 'Principal'}): ~ ${formatCurrency(faturaUG)} (Consumo + Taxa)`, 15, y);
-
   compensationUnits.forEach((unit) => {
     y += 5;
     const cons = parseFloat(unit.consumption) || 0;
@@ -837,15 +792,12 @@ export async function generateProposalPDF(params: GenerateProposalPdfParams): Pr
       ? parseFloat(avgConsumption || '0')
       : monthlyConsumptions.reduce((a, b) => Number(a) + Number(b), 0) / 12;
   const totalCompCons = compensationUnits.reduce((acc, u) => acc + (parseFloat(u.consumption) || 0), 0);
-  const totalSystemCons = totalMonthlyCons + totalCompCons;
-
-  const currentMonthlyBill = totalSystemCons * tariff;
-  const totalRateioFatura = compensationUnits.reduce((acc, u) => {
-    const c = parseFloat(u.consumption) || 0;
-    return acc + Math.max(taxaMinima, c * custoKwhInjetado);
-  }, 0);
-  const newEstimatedBill = faturaUG + totalRateioFatura;
-  const monthlySaving = currentMonthlyBill - newEstimatedBill;
+  const currentMonthlyBill = (totalMonthlyCons + totalCompCons) * tariff;
+  const totalRateioFatura = compensationUnits.reduce(
+    (acc, u) => acc + Math.max(taxaMinima, (parseFloat(u.consumption) || 0) * custoKwhInjetado),
+    0
+  );
+  const monthlySaving = currentMonthlyBill - (faturaUG + totalRateioFatura);
   const paybackMonths = monthlySaving > 0 ? totalInvest / monthlySaving : 0;
 
   y += 8;
@@ -881,16 +833,17 @@ export async function generateProposalPDF(params: GenerateProposalPdfParams): Pr
         doc.setFillColor(255, 255, 255);
         doc.setDrawColor(226, 232, 240);
         doc.roundedRect(bx, y, bankSlotW, bankSlotH, 1.5, 1.5, 'FD');
-
         const props = doc.getImageProperties(bankImg);
         const pad = 1.2;
         const ratio = Math.min((bankSlotW - pad * 2) / props.width, (bankSlotH - pad * 2) / props.height);
-        const drawW = props.width * ratio;
-        const drawH = props.height * ratio;
-        const drawX = bx + (bankSlotW - drawW) / 2;
-        const drawY = y + (bankSlotH - drawH) / 2;
-
-        doc.addImage(bankImg, getImageFormat(bankImg), drawX, drawY, drawW, drawH);
+        doc.addImage(
+          bankImg,
+          getImageFormat(bankImg),
+          bx + (bankSlotW - props.width * ratio) / 2,
+          y + (bankSlotH - props.height * ratio) / 2,
+          props.width * ratio,
+          props.height * ratio
+        );
       } catch {}
     });
     y += bankSlotH + 3;
