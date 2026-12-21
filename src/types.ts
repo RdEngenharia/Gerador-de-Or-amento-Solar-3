@@ -12,6 +12,7 @@ export interface CompanyConfig {
   coverImage?: string;
   timelineImage?: string;
   warrantyImage?: string;
+  pumpCoverImage?: string;
   themeColor: string;
   chartColor1: string;
   chartColor2: string;
@@ -33,6 +34,6 @@ export interface Equipment {
   description: string;
 }
 
-export type SystemType = 'On-Grid' | 'Híbrido' | 'Off-Grid';
+export type SystemType = 'On-Grid' | 'Híbrido' | 'Bombeamento Solar';
 
 export type Page = 'budget' | 'photos' | 'config';
