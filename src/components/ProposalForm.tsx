@@ -22,7 +22,7 @@ import PumpFieldsSection, { PumpFormData } from './PumpFieldsSection';
 import { generateProposalPDF } from '../lib/proposalPdf';
 
 interface ProposalFormProps {
-  companyConfig: CompanyConfig;
+  companyConfig: CompanyConfig & { pumpKitImage?: string; pumpImage?: string };
 }
 
 export default function ProposalForm({ companyConfig }: ProposalFormProps) {
@@ -51,10 +51,12 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [pumpData, setPumpData] = useState<PumpFormData>({
     pumpPanelBrand: paineisPadrao[0],
     pumpPanelPower: '575',
+    pumpPanelQty: '',
     pumpBrand: 'Fortlev',
     pumpPower: '750 W',
     pumpHeadMeters: '',
     dailyWaterLiters: '',
+    pumpKitImage: '',
     pumpCashValue: 0,
     formattedPumpCashValue: '',
     cardInstallments: 1,
@@ -294,6 +296,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         {isPump ? (
           <PumpFieldsSection
             data={pumpData}
+            companyPumpImage={companyConfig.pumpKitImage || companyConfig.pumpImage}
             totalInvest={totalInvest}
             cardInstallmentValue={cardInstallmentValue}
             onChange={(patch) => setPumpData((prev) => ({ ...prev, ...patch }))}
