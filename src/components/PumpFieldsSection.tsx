@@ -158,7 +158,7 @@ export default function PumpFieldsSection({
                 {data.pumpKitImage
                   ? 'Foto específica deste orçamento anexada.'
                   : companyPumpImage
-                  ? 'Usando foto padrão da página de fotos.'
+                  ? 'A utilizar foto padrão da página de fotos.'
                   : 'Anexe 1 foto para aparecer na 2.ª folha.'}
               </p>
             </div>
