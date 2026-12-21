@@ -13,6 +13,8 @@ export interface CompanyConfig {
   timelineImage?: string;
   warrantyImage?: string;
   pumpCoverImage?: string;
+  pumpKitImage?: string;
+  pumpImage?: string;
   themeColor: string;
   chartColor1: string;
   chartColor2: string;
