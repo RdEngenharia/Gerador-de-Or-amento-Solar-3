@@ -91,14 +91,14 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [standalonePanelPrice, setStandalonePanelPrice] = useState(0);
   const [formattedStandalonePanelPrice, setFormattedStandalonePanelPrice] = useState('');
 
- const [includeStandaloneInverter, setIncludeStandaloneInverter] = useState(true);
+  const [includeStandaloneInverter, setIncludeStandaloneInverter] = useState(true);
   const [standaloneInverterQty, setStandaloneInverterQty] = useState(1);
   const [standaloneInverterBrand, setStandaloneInverterBrand] = useState(inversoresPadrao[0]);
   const [standaloneManualInverter, setStandaloneManualInverter] = useState('');
   const [standaloneInverterPower, setStandaloneInverterPower] = useState('5');
   const [standaloneInverterWarranty, setStandaloneInverterWarranty] = useState('10 anos');
   const [standaloneInverterPrice, setStandaloneInverterPrice] = useState(0);
-  const [formattedStandaloneInverterPrice, setFormattedStandaloneInverterPrice] = useState(''); 
+  const [formattedStandaloneInverterPrice, setFormattedStandaloneInverterPrice] = useState('');
 
   const [includeStandaloneStructure, setIncludeStandaloneStructure] = useState(true);
   const [standaloneStructure, setStandaloneStructure] = useState<StandaloneStructureType>('Telhado Metálico');
@@ -126,6 +126,17 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [stringBoxCAWarranty, setStringBoxCAWarranty] = useState('12 meses / fabricante');
   const [stringBoxCAPrice, setStringBoxCAPrice] = useState(0);
   const [formattedStringBoxCAPrice, setFormattedStringBoxCAPrice] = useState('');
+
+  const [includeStandaloneLabor, setIncludeStandaloneLabor] = useState(false);
+  const [standaloneLaborDesc, setStandaloneLaborDesc] = useState('Instalação e comissionamento');
+  const [standaloneLaborWarranty, setStandaloneLaborWarranty] = useState('12 meses');
+  const [standaloneLaborPrice, setStandaloneLaborPrice] = useState(0);
+  const [formattedStandaloneLaborPrice, setFormattedStandaloneLaborPrice] = useState('');
+
+  const [includeStandaloneFreight, setIncludeStandaloneFreight] = useState(false);
+  const [standaloneFreightDesc, setStandaloneFreightDesc] = useState('Transporte e entrega no local');
+  const [standaloneFreightPrice, setStandaloneFreightPrice] = useState(0);
+  const [formattedStandaloneFreightPrice, setFormattedStandaloneFreightPrice] = useState('');
 
   const [standaloneCashValue, setStandaloneCashValue] = useState(0);
   const [formattedStandaloneCashValue, setFormattedStandaloneCashValue] = useState('');
@@ -178,13 +189,15 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const formatCurrency = (v: number) =>
     v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
- const standaloneItemsSum =
+  const standaloneItemsSum =
     (includeStandalonePanel ? standalonePanelPrice * Math.max(1, standalonePanelQty) : 0) +
     (includeStandaloneInverter ? standaloneInverterPrice * Math.max(1, standaloneInverterQty) : 0) +
     (includeStandaloneStructure ? standaloneStructurePrice : 0) +
     (includeStandaloneCabling ? standaloneCablingPrice : 0) +
     (includeStringBoxCC ? stringBoxCCPrice * Math.max(1, stringBoxCCQty) : 0) +
-    (includeStringBoxCA ? stringBoxCAPrice * Math.max(1, stringBoxCAQty) : 0);
+    (includeStringBoxCA ? stringBoxCAPrice * Math.max(1, stringBoxCAQty) : 0) +
+    (includeStandaloneLabor ? standaloneLaborPrice : 0) +
+    (includeStandaloneFreight ? standaloneFreightPrice : 0);
 
   const hasStandaloneItemPrices = standaloneItemsSum > 0;
 
@@ -367,19 +380,18 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
           { label: 'GARANTIA / VIDA ÚTIL', w: contentWidth - (34 + 66 + 17) },
         ];
 
-    type RowItem = { cells: string[]; price?: number };
+    type RowItem = { cells: string[] };
     const rows: RowItem[] = [];
 
     if (includeStandalonePanel) {
+      const panelQty = Math.max(1, standalonePanelQty);
       rows.push({
         cells: [
           'Placa Solar',
           `${finalPanel} — ${standalonePanelPower || '---'} Wp`,
-          `${Math.max(1, standalonePanelQty)} un`,
+          `${panelQty} un`,
           standalonePanelWarranty || 'Conforme fabricante',
-         standalonePanelPrice > 0
-            ? formatCurrency(standalonePanelPrice * Math.max(1, standalonePanelQty))
-            : '—', 
+          standalonePanelPrice > 0 ? formatCurrency(standalonePanelPrice * panelQty) : '—',
         ],
       });
     }
@@ -421,24 +433,48 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       });
     }
     if (includeStringBoxCC) {
+      const ccQty = Math.max(1, stringBoxCCQty);
       rows.push({
         cells: [
           'String Box CC',
           stringBoxCCSpec || 'String Box CC',
-          `${Math.max(1, stringBoxCCQty)} un`,
+          `${ccQty} un`,
           stringBoxCCWarranty || '12 meses / fabricante',
-          stringBoxCCPrice > 0 ? formatCurrency(stringBoxCCPrice) : '—',
+          stringBoxCCPrice > 0 ? formatCurrency(stringBoxCCPrice * ccQty) : '—',
         ],
       });
     }
     if (includeStringBoxCA) {
+      const caQty = Math.max(1, stringBoxCAQty);
       rows.push({
         cells: [
           'String Box CA',
           stringBoxCASpec || 'String Box CA',
-          `${Math.max(1, stringBoxCAQty)} un`,
+          `${caQty} un`,
           stringBoxCAWarranty || '12 meses / fabricante',
-          stringBoxCAPrice > 0 ? formatCurrency(stringBoxCAPrice) : '—',
+          stringBoxCAPrice > 0 ? formatCurrency(stringBoxCAPrice * caQty) : '—',
+        ],
+      });
+    }
+    if (includeStandaloneLabor) {
+      rows.push({
+        cells: [
+          'Mão de Obra',
+          standaloneLaborDesc || 'Instalação e comissionamento',
+          '1 serv',
+          standaloneLaborWarranty || '12 meses',
+          standaloneLaborPrice > 0 ? formatCurrency(standaloneLaborPrice) : '—',
+        ],
+      });
+    }
+    if (includeStandaloneFreight) {
+      rows.push({
+        cells: [
+          'Frete',
+          standaloneFreightDesc || 'Transporte e entrega no local',
+          '1 serv',
+          'Não aplicável',
+          standaloneFreightPrice > 0 ? formatCurrency(standaloneFreightPrice) : '—',
         ],
       });
     }
@@ -1547,6 +1583,8 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                   { label: 'Cabeamento', active: includeStandaloneCabling, toggle: () => setIncludeStandaloneCabling((v) => !v) },
                   { label: 'String Box CC', active: includeStringBoxCC, toggle: () => setIncludeStringBoxCC((v) => !v) },
                   { label: 'String Box CA', active: includeStringBoxCA, toggle: () => setIncludeStringBoxCA((v) => !v) },
+                  { label: 'Mão de Obra', active: includeStandaloneLabor, toggle: () => setIncludeStandaloneLabor((v) => !v) },
+                  { label: 'Frete', active: includeStandaloneFreight, toggle: () => setIncludeStandaloneFreight((v) => !v) },
                 ].map((chip) => (
                   <button
                     key={chip.label}
@@ -1630,7 +1668,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Placas (R$)</label>
+                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Unitário Placa (R$)</label>
                     <input
                       type="text"
                       value={formattedStandalonePanelPrice}
@@ -1708,7 +1746,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Inversor (R$)</label>
+                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Unitário Inversor (R$)</label>
                     <input
                       type="text"
                       value={formattedStandaloneInverterPrice}
@@ -1863,7 +1901,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor String Box CC (R$)</label>
+                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Unitário String Box CC (R$)</label>
                     <input
                       type="text"
                       value={formattedStringBoxCCPrice}
@@ -1913,12 +1951,87 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor String Box CA (R$)</label>
+                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Unitário String Box CA (R$)</label>
                     <input
                       type="text"
                       value={formattedStringBoxCAPrice}
                       onChange={(e) =>
                         handleCurrencyInput(e.target.value, setStringBoxCAPrice, setFormattedStringBoxCAPrice)
+                      }
+                      className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                      placeholder="R$ 0,00"
+                    />
+                  </div>
+                </>
+              )}
+
+              {includeStandaloneLabor && (
+                <>
+                  <div className="md:col-span-2 space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Mão de Obra — Descrição</label>
+                    <input
+                      type="text"
+                      value={standaloneLaborDesc}
+                      onChange={(e) => setStandaloneLaborDesc(e.target.value)}
+                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                      placeholder="Ex: Instalação, montagem e comissionamento"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia Mão de Obra</label>
+                    <input
+                      type="text"
+                      value={standaloneLaborWarranty}
+                      onChange={(e) => setStandaloneLaborWarranty(e.target.value)}
+                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                      placeholder="Ex: 12 meses"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Mão de Obra (R$)</label>
+                    <input
+                      type="text"
+                      value={formattedStandaloneLaborPrice}
+                      onChange={(e) =>
+                        handleCurrencyInput(
+                          e.target.value,
+                          setStandaloneLaborPrice,
+                          setFormattedStandaloneLaborPrice
+                        )
+                      }
+                      className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                      placeholder="R$ 0,00"
+                    />
+                  </div>
+                </>
+              )}
+
+              {includeStandaloneFreight && (
+                <>
+                  <div className="md:col-span-2 space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Frete — Descrição</label>
+                    <input
+                      type="text"
+                      value={standaloneFreightDesc}
+                      onChange={(e) => setStandaloneFreightDesc(e.target.value)}
+                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                      placeholder="Ex: Frete até a obra / transportadora"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor do Frete (R$)</label>
+                    <input
+                      type="text"
+                      value={formattedStandaloneFreightPrice}
+                      onChange={(e) =>
+                        handleCurrencyInput(
+                          e.target.value,
+                          setStandaloneFreightPrice,
+                          setFormattedStandaloneFreightPrice
+                        )
                       }
                       className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
                       placeholder="R$ 0,00"
@@ -2752,13 +2865,15 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                   includeStandalonePanel
                     ? `${standalonePanelQty}x ${standalonePanelBrand === 'Outro' ? standaloneManualPanel || 'Placa' : standalonePanelBrand} ${standalonePanelPower}Wp`
                     : null,
-                 includeStandaloneInverter
+                  includeStandaloneInverter
                     ? `${Math.max(1, standaloneInverterQty)}x ${standaloneInverterBrand === 'Outro' ? standaloneManualInverter || 'Inversor' : standaloneInverterBrand} ${standaloneInverterPower}kW`
                     : null,
                   includeStandaloneStructure ? standaloneStructure : null,
                   includeStandaloneCabling ? 'Cabeamento' : null,
                   includeStringBoxCC ? 'String Box CC' : null,
                   includeStringBoxCA ? 'String Box CA' : null,
+                  includeStandaloneLabor ? 'Mão de Obra' : null,
+                  includeStandaloneFreight ? 'Frete' : null,
                 ]
                   .filter(Boolean)
                   .join(' • ') || 'Itens avulsos selecionados'
