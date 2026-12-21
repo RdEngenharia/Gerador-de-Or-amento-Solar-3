@@ -65,6 +65,10 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [pumpCashValue, setPumpCashValue] = useState(0);
   const [formattedPumpCashValue, setFormattedPumpCashValue] = useState('');
 
+  // --- PARCELAMENTO NO CARTÃO DE CRÉDITO ---
+  const [cardInstallments, setCardInstallments] = useState<number>(1);
+  const [cardFeePercent, setCardFeePercent] = useState<number>(0);
+
   // --- SELEÇÃO PRÉVIA DE FOTO ATIVA (INVERSOR / BATERIA) ---
   const inverterGallery = (companyConfig.inverterGallery || []).slice(0, 6);
   const batteryGallery = (companyConfig.batteryGallery || []).slice(0, 6);
@@ -106,6 +110,10 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const totalInvest = isPump
     ? pumpCashValue
     : kitValue + laborValue + (isHybrid ? batteryValue : 0);
+
+  const cardTotalInvest =
+    cardInstallments > 1 ? totalInvest * (1 + cardFeePercent / 100) : totalInvest;
+  const cardInstallmentValue = cardTotalInvest / Math.max(1, cardInstallments);
 
   const financingCoeff = { 24: 0.076, 36: 0.059, 48: 0.051, 60: 0.034 };
 
@@ -162,6 +170,15 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
   const getImageFormat = (dataUrl: string): 'JPEG' | 'PNG' =>
     dataUrl.includes('image/jpeg') || dataUrl.includes('image/jpg') ? 'JPEG' : 'PNG';
+
+  const drawScopeNote = (doc: jsPDF, x: number, y: number, width: number) => {
+    doc.setTextColor(100, 116, 139);
+    doc.setFontSize(7.6);
+    doc.setFont(undefined, 'normal');
+    const text =
+      'Escopo: O valor do kit já inclui a instalação dos equipamentos. Não estão inclusos materiais como canos, conexões e cabos elétricos, pois cada local exige distâncias diferentes e dependem de medição no campo.';
+    doc.text(doc.splitTextToSize(text, width), x, y);
+  };
 
   // --- PÁGINA 1: APRESENTAÇÃO DA EMPRESA (ON-GRID / HÍBRIDO) ---
   const drawPresentationPage = (
@@ -678,22 +695,24 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
         y += 12;
         doc.setFillColor(248, 250, 252);
-        doc.rect(15, y, 180, 62, 'F');
+        doc.rect(15, y, 180, 74, 'F');
         doc.setTextColor(...theme);
         doc.setFontSize(10.5);
         doc.setFont(undefined, 'bold');
         doc.text('ESPECIFICAÇÕES DO CONJUNTO', 20, y + 9);
 
         doc.setTextColor(51, 65, 85);
-        doc.setFontSize(9.5);
+        doc.setFontSize(9.2);
         doc.setFont(undefined, 'normal');
-        doc.text(`• Placa (Marca / Potência): ${pumpPanelBrand || '---'} — ${pumpPanelPower || '---'} Wp`, 20, y + 20);
-        doc.text(`• Bomba (Marca / Potência): ${pumpBrand || '---'} — ${pumpPower || '---'}`, 20, y + 29);
-        doc.text(`• Altura Manométrica: ${pumpHeadMeters || '---'} m`, 20, y + 38);
-        doc.text(`• Água por Dia: ${dailyWaterLiters || '---'} L/dia`, 20, y + 47);
-        doc.text('• Dimensionamento: Validado conforme tabela/simulador do fabricante', 20, y + 56);
+        doc.text(`• Placa (Marca / Potência): ${pumpPanelBrand || '---'} — ${pumpPanelPower || '---'} Wp`, 20, y + 19);
+        doc.text(`• Bomba (Marca / Potência): ${pumpBrand || '---'} — ${pumpPower || '---'}`, 20, y + 27.5);
+        doc.text(`• Altura Manométrica: ${pumpHeadMeters || '---'} m`, 20, y + 36);
+        doc.text(`• Água por Dia: ${dailyWaterLiters || '---'} L/dia`, 20, y + 44.5);
+        doc.text('• Incluso: Kit de equipamentos + instalação dos equipamentos', 20, y + 53);
+        doc.text('• Não incluso: Canos, conexões e cabos elétricos (medição no local)', 20, y + 61.5);
+        doc.text('• Dimensionamento: Validado conforme tabela/simulador do fabricante', 20, y + 70);
 
-        y += 76;
+        y += 88;
         doc.setFillColor(...theme);
         doc.rect(15, y, 180, 18, 'F');
         doc.setTextColor(255);
@@ -701,10 +720,24 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         doc.setFont(undefined, 'bold');
         doc.text(`VALOR TOTAL À VISTA: ${formatCurrency(totalInvest)}`, 25, y + 11.5);
 
-        y += 30;
+        if (cardInstallments > 1) {
+          y += 23;
+          doc.setTextColor(30, 41, 59);
+          doc.setFontSize(9.8);
+          doc.setFont(undefined, 'bold');
+          doc.text(
+            `Cartão de Crédito: ${cardInstallments}x de ${formatCurrency(cardInstallmentValue)} (Total estimado: ${formatCurrency(cardTotalInvest)})`,
+            15,
+            y
+          );
+        }
+
+        y += 14;
+        drawScopeNote(doc, 15, y, 180);
+
+        y += 18;
         doc.setTextColor(100, 116, 139);
         doc.setFontSize(8);
-        doc.setFont(undefined, 'normal');
         doc.text('* Orçamento válido por 7 dias. Sujeito à disponibilidade de estoque do fornecedor.', 15, y);
 
         doc.save(`Proposta_Bombeamento_${clientName || 'RD_Solar'}.pdf`);
@@ -875,7 +908,19 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.setFont(undefined, 'bold');
       doc.text(`TOTAL A VISTA: ${formatCurrency(totalInvest)}`, 25, y + 10);
 
-      y += 22;
+      if (cardInstallments > 1) {
+        y += 21;
+        doc.setTextColor(30, 41, 59);
+        doc.setFontSize(8.8);
+        doc.setFont(undefined, 'bold');
+        doc.text(
+          `Cartão de Crédito: ${cardInstallments}x de ${formatCurrency(cardInstallmentValue)} (Total estimado: ${formatCurrency(cardTotalInvest)})`,
+          15,
+          y
+        );
+      }
+
+      y += 14;
       doc.setTextColor(...theme);
       doc.setFontSize(10);
       doc.setFont(undefined, 'bold');
@@ -947,6 +992,9 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       }
 
       y += 6;
+      drawScopeNote(doc, 15, y, 180);
+
+      y += 14;
       doc.setFontSize(7);
       doc.setTextColor(150);
       doc.text('* ORÇAMENTO VÁLIDO POR 7 DIAS.', 15, y);
@@ -1060,86 +1108,140 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         </div>
 
         {isPump ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Placa — Marca</label>
-              <select
-                value={pumpPanelBrand}
-                onChange={(e) => setPumpPanelBrand(e.target.value)}
-                className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-              >
-                {paineisPadrao.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Placa — Marca</label>
+                <select
+                  value={pumpPanelBrand}
+                  onChange={(e) => setPumpPanelBrand(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                >
+                  {paineisPadrao.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Placa — Potência (Wp)</label>
+                <input
+                  type="text"
+                  value={pumpPanelPower}
+                  onChange={(e) => setPumpPanelPower(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: 575"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Bomba — Marca</label>
+                <input
+                  type="text"
+                  value={pumpBrand}
+                  onChange={(e) => setPumpBrand(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: Fortlev"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Bomba — Potência</label>
+                <input
+                  type="text"
+                  value={pumpPower}
+                  onChange={(e) => setPumpPower(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: 750 W ou 1 CV"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Altura Manométrica (m)</label>
+                <input
+                  type="text"
+                  value={pumpHeadMeters}
+                  onChange={(e) => setPumpHeadMeters(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: 45"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Água por Dia (L/dia)</label>
+                <input
+                  type="text"
+                  value={dailyWaterLiters}
+                  onChange={(e) => setDailyWaterLiters(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: 10000"
+                />
+              </div>
+
+              <div className="md:col-span-2 lg:col-span-3 space-y-1">
+                <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">
+                  Valor Total à Vista (Kit + Instalação dos Equipamentos)
+                </label>
+                <input
+                  type="text"
+                  value={formattedPumpCashValue}
+                  onChange={(e) => handleCurrencyInput(e.target.value, setPumpCashValue, setFormattedPumpCashValue)}
+                  className="w-full p-5 bg-orange-50 border-2 border-orange-100 rounded-2xl text-2xl font-black text-orange-600 outline-none focus:border-orange-500"
+                  placeholder="R$ 0,00"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cartão de Crédito (Parcelas)</label>
+                <select
+                  value={cardInstallments}
+                  onChange={(e) => setCardInstallments(Number(e.target.value))}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                >
+                  <option value={1}>À vista / 1x</option>
+                  {[2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
+                    <option key={n} value={n}>
+                      {n}x no cartão
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Acréscimo / Encargos Estimados (%)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min={0}
+                  value={cardFeePercent}
+                  onChange={(e) => setCardFeePercent(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: 0 ou 12.5"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Simulação Cartão</label>
+                <div className="w-full p-4 bg-slate-900 text-white rounded-2xl font-black text-sm flex items-center justify-between">
+                  <span>{cardInstallments > 1 ? `${cardInstallments}x` : 'À vista'}</span>
+                  <span>
+                    {cardInstallments > 1
+                      ? `${formatCurrency(cardInstallmentValue)}/mês`
+                      : formatCurrency(totalInvest)}
+                  </span>
+                </div>
+              </div>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Placa — Potência (Wp)</label>
-              <input
-                type="text"
-                value={pumpPanelPower}
-                onChange={(e) => setPumpPanelPower(e.target.value)}
-                className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                placeholder="Ex: 575"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Bomba — Marca</label>
-              <input
-                type="text"
-                value={pumpBrand}
-                onChange={(e) => setPumpBrand(e.target.value)}
-                className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                placeholder="Ex: Fortlev"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Bomba — Potência</label>
-              <input
-                type="text"
-                value={pumpPower}
-                onChange={(e) => setPumpPower(e.target.value)}
-                className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                placeholder="Ex: 750 W ou 1 CV"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Altura Manométrica (m)</label>
-              <input
-                type="text"
-                value={pumpHeadMeters}
-                onChange={(e) => setPumpHeadMeters(e.target.value)}
-                className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                placeholder="Ex: 45"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Água por Dia (L/dia)</label>
-              <input
-                type="text"
-                value={dailyWaterLiters}
-                onChange={(e) => setDailyWaterLiters(e.target.value)}
-                className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                placeholder="Ex: 10000"
-              />
-            </div>
-
-            <div className="md:col-span-2 lg:col-span-3 space-y-1">
-              <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Total à Vista (R$)</label>
-              <input
-                type="text"
-                value={formattedPumpCashValue}
-                onChange={(e) => handleCurrencyInput(e.target.value, setPumpCashValue, setFormattedPumpCashValue)}
-                className="w-full p-5 bg-orange-50 border-2 border-orange-100 rounded-2xl text-2xl font-black text-orange-600 outline-none focus:border-orange-500"
-                placeholder="R$ 0,00"
-              />
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-amber-950 space-y-1">
+              <p className="font-black uppercase text-[11px]">Escopo do orçamento e medição em campo</p>
+              <p>
+                <strong>Incluso:</strong> kit de equipamentos + instalação dos equipamentos.{' '}
+                <strong>Não incluso:</strong> canos, conexões e cabos elétricos, pois cada propriedade exige distâncias
+                diferentes e dependem de medição no local.
+              </p>
             </div>
           </div>
         ) : (
@@ -1617,7 +1719,9 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                 </span>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 italic">Valor do Kit (Materiais)</label>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 italic">
+                    Valor do Kit (Equipamentos + Instalação)
+                  </label>
                   <input
                     type="text"
                     value={formattedKitValue}
@@ -1651,6 +1755,37 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                     className="w-full p-5 bg-slate-50 border-2 border-slate-100 rounded-2xl text-2xl font-black text-slate-600 outline-none focus:border-orange-500"
                     placeholder="R$ 0,00"
                   />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cartão de Crédito</label>
+                    <select
+                      value={cardInstallments}
+                      onChange={(e) => setCardInstallments(Number(e.target.value))}
+                      className="w-full p-3.5 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none text-sm"
+                    >
+                      <option value={1}>À vista / 1x</option>
+                      {[2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
+                        <option key={n} value={n}>
+                          {n}x no cartão
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Encargos Cartão (%)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min={0}
+                      value={cardFeePercent}
+                      onChange={(e) => setCardFeePercent(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full p-3.5 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none text-sm"
+                      placeholder="0"
+                    />
+                  </div>
                 </div>
 
                 <div className="pt-4 border-t border-slate-100">
@@ -1693,8 +1828,13 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                   Valor Final Proposta
                 </span>
                 <h2 className="text-5xl font-black leading-none mb-4">{formatCurrency(totalInvest)}</h2>
+                {cardInstallments > 1 && (
+                  <p className="text-sm font-black text-white mb-2">
+                    Ou {cardInstallments}x de {formatCurrency(cardInstallmentValue)} no cartão
+                  </p>
+                )}
                 <p className="text-xs text-orange-200 font-bold uppercase tracking-widest">
-                  Opções de parcelamento via Banco BV e Santander em até 84x
+                  Inclui instalação dos equipamentos • Canos e cabos sob medição
                 </p>
               </div>
             </div>
@@ -1708,8 +1848,13 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
             Valor Total à Vista — Bombeamento Solar
           </span>
           <h2 className="text-5xl font-black leading-none mb-4">{formatCurrency(totalInvest)}</h2>
+          {cardInstallments > 1 && (
+            <p className="text-sm font-black text-white mb-2">
+              Ou {cardInstallments}x de {formatCurrency(cardInstallmentValue)} no cartão
+            </p>
+          )}
           <p className="text-xs text-orange-200 font-bold uppercase tracking-widest">
-            {pumpBrand} {pumpPower} • {pumpPanelBrand} {pumpPanelPower}Wp
+            {pumpBrand} {pumpPower} • {pumpPanelBrand} {pumpPanelPower}Wp • Inclui instalação
           </p>
         </div>
       )}
