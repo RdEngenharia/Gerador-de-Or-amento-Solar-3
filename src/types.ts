@@ -90,6 +90,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [standaloneStructureNotes, setStandaloneStructureNotes] = useState('');
   const [standaloneCabling, setStandaloneCabling] = useState('Cabo solar 6mm² (vermelho/preto)');
   const [standaloneCablingWarranty, setStandaloneCablingWarranty] = useState('12 meses / fabricante');
+  const [standaloneLaborWarranty, setStandaloneLaborWarranty] = useState('12 meses');
   const [standaloneInverterBrand, setStandaloneInverterBrand] = useState(inversoresPadrao[0]);
   const [standaloneManualInverter, setStandaloneManualInverter] = useState('');
   const [standaloneInverterPower, setStandaloneInverterPower] = useState('5');
@@ -337,11 +338,17 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         '1 conj',
         standaloneStructureWarranty || 'Conforme fabricante',
       ],
-      [
+       [
         'Cabeamento Solar',
         standaloneCabling || 'Cabo solar dedicado',
         '1 lote',
         standaloneCablingWarranty || 'Conforme fabricante',
+      ],
+      [
+        'Instalação / Mão de Obra',
+        'Execução e comissionamento (se aplicável)',
+        '1 serv',
+        standaloneLaborWarranty || '12 meses',
       ],
     ];
 
@@ -1575,6 +1582,17 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                   onChange={(e) => setStandaloneCablingWarranty(e.target.value)}
                   className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
                   placeholder="Ex: 12 meses / fabricante"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia Instalação</label>
+                <input
+                  type="text"
+                  value={standaloneLaborWarranty}
+                  onChange={(e) => setStandaloneLaborWarranty(e.target.value)}
+                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  placeholder="Ex: 12 meses"
                 />
               </div>
 
