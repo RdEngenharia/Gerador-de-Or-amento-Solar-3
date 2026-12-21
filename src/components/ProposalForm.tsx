@@ -15,14 +15,14 @@ import {
   BatteryCharging,
   Droplets,
 } from 'lucide-react';
-import { CompanyConfig, CompensationUnit, SystemType } from '../types';
+import { CompensationUnit, SystemType } from '../types';
 import { hspCapitais, inversoresPadrao, paineisPadrao, tiposSistema, bateriasPadrao } from '../lib/constants';
 import { analyzeEnergyConsumption } from '../services/gemini';
 import PumpFieldsSection, { PumpFormData } from './PumpFieldsSection';
-import { generateProposalPDF } from '../lib/proposalPdf';
+import { generateProposalPDF, CompanyConfigWithPump } from '../lib/proposalPdf';
 
 interface ProposalFormProps {
-  companyConfig: CompanyConfig & { pumpKitImage?: string; pumpImage?: string };
+  companyConfig: CompanyConfigWithPump;
 }
 
 export default function ProposalForm({ companyConfig }: ProposalFormProps) {
@@ -330,7 +330,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
                   <select
                     value={consumptionType}
-                    onChange={(e) => setConsumptionType(e.target.value as any)}
+                    onChange={(e) => setConsumptionType(e.target.value as 'media' | 'individual')}
                     className="bg-slate-100 px-4 py-2 rounded-xl text-[10px] font-black uppercase outline-none"
                   >
                     <option value="media">Média Mensal</option>
