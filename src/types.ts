@@ -36,6 +36,8 @@ export interface Equipment {
   description: string;
 }
 
-export type SystemType = 'On-Grid' | 'Híbrido' | 'Bombeamento Solar';
+export type SystemType = 'On-Grid' | 'Híbrido' | 'Bombeamento Solar' | 'Avulso';
+
+export type StandaloneStructureType = 'Telhado Metálico' | 'Fibrocimento' | 'Solo';
 
 export type Page = 'budget' | 'photos' | 'config';
