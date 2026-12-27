@@ -288,6 +288,208 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     doc.text(doc.splitTextToSize(text, width), x, y);
   };
 
+  // --- PÁGINA 3: DEPOIMENTO REAL (SOMENTE ON-GRID, SEM VAZAMENTO) ---
+  const drawTestimonialPage = (
+    doc: jsPDF,
+    theme: [number, number, number],
+    config: CompanyConfig
+  ) => {
+    const pageWidth = 210;
+    const pageHeight = 297;
+    const margin = 15;
+    const contentWidth = pageWidth - margin * 2;
+    const [r, g, b] = theme;
+
+    const softTheme: [number, number, number] = [
+      Math.min(255, Math.round(r + (255 - r) * 0.92)),
+      Math.min(255, Math.round(g + (255 - g) * 0.92)),
+      Math.min(255, Math.round(b + (255 - b) * 0.92)),
+    ];
+    const borderTheme: [number, number, number] = [
+      Math.min(255, Math.round(r + (255 - r) * 0.72)),
+      Math.min(255, Math.round(g + (255 - g) * 0.72)),
+      Math.min(255, Math.round(b + (255 - b) * 0.72)),
+    ];
+
+    // Cabeçalho
+    doc.setFillColor(...theme);
+    doc.rect(0, 0, pageWidth, 32, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(15.5);
+    doc.setFont(undefined, 'bold');
+    doc.text('Prova Real — Qualidade de Vida', margin, 14);
+    doc.setFontSize(8.2);
+    doc.setFont(undefined, 'normal');
+    doc.text('Relato de quem vive o dia a dia com energia solar', margin, 24);
+
+    if (config.logo) {
+      try {
+        const boxX = 162;
+        const boxY = 4.5;
+        const boxW = 33;
+        const boxH = 23;
+        doc.setFillColor(255, 255, 255);
+        doc.roundedRect(boxX, boxY, boxW, boxH, 2.5, 2.5, 'F');
+
+        const props = doc.getImageProperties(config.logo);
+        const pad = 2;
+        const ratio = Math.min((boxW - pad * 2) / props.width, (boxH - pad * 2) / props.height);
+        const drawW = props.width * ratio;
+        const drawH = props.height * ratio;
+        doc.addImage(
+          config.logo,
+          getImageFormat(config.logo),
+          boxX + (boxW - drawW) / 2,
+          boxY + (boxH - drawH) / 2,
+          drawW,
+          drawH
+        );
+      } catch {}
+    }
+
+    let y = 39;
+    const stripW = (contentWidth - 8) / 2;
+
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(margin, y, stripW, 20, 3, 3, 'FD');
+    doc.setTextColor(100, 116, 139);
+    doc.setFontSize(7.2);
+    doc.setFont(undefined, 'bold');
+    doc.text('ANTES DO SOLAR', margin + 5, y + 6.8);
+    doc.setTextColor(30, 41, 59);
+    doc.setFontSize(9.2);
+    doc.text('~ R$ 100/mês • Sem conforto térmico', margin + 5, y + 15, {
+      maxWidth: stripW - 8,
+    });
+
+    doc.setFillColor(...softTheme);
+    doc.setDrawColor(...borderTheme);
+    doc.roundedRect(margin + stripW + 8, y, stripW, 20, 3, 3, 'FD');
+    doc.setTextColor(...theme);
+    doc.setFontSize(7.2);
+    doc.setFont(undefined, 'bold');
+    doc.text('HOJE NA ROTINA', margin + stripW + 13, y + 6.8);
+    doc.setTextColor(15, 23, 42);
+    doc.setFontSize(9.2);
+    doc.text('~ R$ 38/mês • Casa completa', margin + stripW + 13, y + 15, {
+      maxWidth: stripW - 8,
+    });
+
+    y += 26;
+    const highlights = [
+      { title: '2 Ar-Condicionados', desc: 'Quarto + sala/cozinha sem culpa' },
+      { title: 'Secadora em ~2h30', desc: 'Adeus ao sufoco do varal' },
+      { title: 'Fogão e Forno Elétricos', desc: 'Pão e bolo em casa, menos gás' },
+    ];
+    const hGap = 5;
+    const hW = (contentWidth - hGap * 2) / 3;
+
+    highlights.forEach((h, i) => {
+      const hx = margin + i * (hW + hGap);
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(226, 232, 240);
+      doc.roundedRect(hx, y, hW, 17.5, 2.5, 2.5, 'FD');
+      doc.setFillColor(...theme);
+      doc.rect(hx, y, 2.5, 17.5, 'F');
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFontSize(7.8);
+      doc.setFont(undefined, 'bold');
+      doc.text(h.title, hx + 5.5, y + 7, { maxWidth: hW - 8 });
+
+      doc.setTextColor(100, 116, 139);
+      doc.setFontSize(6.7);
+      doc.setFont(undefined, 'normal');
+      doc.text(h.desc, hx + 5.5, y + 13.2, { maxWidth: hW - 8 });
+    });
+
+    const footerH = 25;
+    const footerY = pageHeight - footerH;
+    y += 23.5;
+
+    const padX = 7;
+    const textWidth = contentWidth - padX * 2;
+
+    const p1 =
+      'Antes da energia solar, a nossa conta girava em torno de R$ 100/mês, mas o peso maior não era só o boleto: era a sensação constante de ter que segurar a vida. Não tínhamos ar-condicionado nem secadora, e cada aparelho novo parecia uma ameaça no orçamento. Nas noites abafadas, dormir virava luta — calor pesado, sono picado. No dia a dia, minha esposa sofria para tirar roupa do varal quando o tempo virava, com peças úmidas e chuva estragando o que tinha acabado de lavar. Aos finais de semana, receber família ou amigos exigia jogo de cintura, e até o pão e o bolo iam quase sempre para a padaria.';
+
+    const p2 =
+      'Quando colocamos o sistema solar, a casa respirou de novo. Hoje ligamos 2 ar-condicionados — quarto e sala/cozinha — sem aperto no peito. A secadora tirou um peso enorme das costas da minha esposa: em cerca de 2h30 a roupa sai seca e pronta. Com fogão e forno elétrico, fazemos pão e bolo em casa, reduzindo gás e idas extras à padaria — e, mesmo com tudo isso, a fatura daqui tem ficado na casa de R$ 38/mês.';
+
+    // Mede sempre APÓS definir fontSize e font
+    doc.setFontSize(8.7);
+    doc.setFont(undefined, 'normal');
+    const lineH = 4.3;
+    const p1Lines = doc.splitTextToSize(p1, textWidth);
+    const p2Lines = doc.splitTextToSize(p2, textWidth);
+
+    const neededH = 20 + p1Lines.length * lineH + 5 + p2Lines.length * lineH + 14;
+    const boxH = Math.min(neededH, footerY - y - 6);
+
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(margin, y, contentWidth, boxH, 4, 4, 'FD');
+
+    doc.setTextColor(...theme);
+    doc.setFontSize(10.1);
+    doc.setFont(undefined, 'bold');
+    doc.text(
+      'Quando a energia solar deixa de ser só uma conta menor — e vira paz em casa',
+      margin + padX,
+      y + 10,
+      { maxWidth: textWidth }
+    );
+
+    doc.setTextColor(51, 65, 85);
+    doc.setFontSize(8.7);
+    doc.setFont(undefined, 'normal');
+    let curY = y + 18.5;
+
+    for (const line of p1Lines) {
+      if (curY > y + boxH - 14) break;
+      doc.text(String(line), margin + padX, curY, { maxWidth: textWidth });
+      curY += lineH;
+    }
+
+    curY += 4.5;
+    for (const line of p2Lines) {
+      if (curY > y + boxH - 12) break;
+      doc.text(String(line), margin + padX, curY, { maxWidth: textWidth });
+      curY += lineH;
+    }
+
+    doc.setTextColor(...theme);
+    doc.setFontSize(8.5);
+    doc.setFont(undefined, 'bold');
+    doc.text('— Família RD Engenharia', pageWidth - margin - padX, y + boxH - 5.5, {
+      align: 'right',
+    });
+
+    // Rodapé fixo no fundo da página
+    doc.setFillColor(15, 23, 42);
+    doc.rect(0, footerY, pageWidth, footerH, 'F');
+
+    doc.setTextColor(226, 232, 240);
+    doc.setFontSize(7.4);
+    doc.setFont(undefined, 'normal');
+    doc.text(
+      'Relato real da nossa casa — resultados variam conforme dimensionamento, hábitos de consumo e regras da distribuidora.',
+      margin,
+      footerY + 9.5,
+      { maxWidth: contentWidth }
+    );
+
+    doc.setTextColor(148, 163, 184);
+    doc.setFontSize(7.3);
+    doc.text(
+      `${config.razao || 'RD Engenharia'}  •  CNPJ: ${config.cnpj || '---'}  •  WhatsApp: ${config.tel || '---'}`,
+      margin,
+      footerY + 18,
+      { maxWidth: contentWidth }
+    );
+  };
+
   // --- PDF DE 1 ÚNICA FOLHA (ORÇAMENTO AVULSO ESTILO TABELA) ---
   const generateStandalonePDF = (doc: jsPDF, theme: [number, number, number]) => {
     const pageWidth = 210;
@@ -1074,238 +1276,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     );
   };
 
-  // --- PÁGINA 3: DEPOIMENTO REAL (SOMENTE ON-GRID) ---
-  const drawTestimonialPage = (
-    doc: jsPDF,
-    theme: [number, number, number],
-    config: CompanyConfig
-  ) => {
-    const pageWidth = 210;
-    const pageHeight = 297;
-    const margin = 16;
-    const contentWidth = pageWidth - margin * 2;
-    const [r, g, b] = theme;
-
-    const softTheme: [number, number, number] = [
-      Math.min(255, Math.round(r + (255 - r) * 0.93)),
-      Math.min(255, Math.round(g + (255 - g) * 0.93)),
-      Math.min(255, Math.round(b + (255 - b) * 0.93)),
-    ];
-    const borderTheme: [number, number, number] = [
-      Math.min(255, Math.round(r + (255 - r) * 0.74)),
-      Math.min(255, Math.round(g + (255 - g) * 0.74)),
-      Math.min(255, Math.round(b + (255 - b) * 0.74)),
-    ];
-
-    doc.setFillColor(252, 253, 255);
-    doc.rect(0, 0, pageWidth, pageHeight, 'F');
-
-    doc.setFillColor(...theme);
-    doc.rect(0, 0, pageWidth, 32, 'F');
-
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(14.5);
-    doc.setFont(undefined, 'bold');
-    doc.text('Prova Real — Qualidade de Vida', margin, 14);
-
-    doc.setFontSize(8.8);
-    doc.setFont(undefined, 'normal');
-    doc.text(
-      'Relato de quem vive a energia solar no dia a dia — além da economia na fatura',
-      margin,
-      23
-    );
-
-    if (config.logo) {
-      try {
-        const boxX = pageWidth - margin - 34;
-        const boxY = 5.5;
-        const boxW = 34;
-        const boxH = 21;
-        doc.setFillColor(255, 255, 255);
-        doc.roundedRect(boxX, boxY, boxW, boxH, 2.5, 2.5, 'F');
-
-        const props = doc.getImageProperties(config.logo);
-        const pad = 2;
-        const ratio = Math.min((boxW - pad * 2) / props.width, (boxH - pad * 2) / props.height);
-        const drawW = props.width * ratio;
-        const drawH = props.height * ratio;
-        doc.addImage(
-          config.logo,
-          getImageFormat(config.logo),
-          boxX + (boxW - drawW) / 2,
-          boxY + (boxH - drawH) / 2,
-          drawW,
-          drawH
-        );
-      } catch {}
-    }
-
-    let y = 39;
-    const padX = 7;
-    const textWidth = contentWidth - padX * 2;
-    const stripW = (contentWidth - 8) / 2;
-
-    doc.setFillColor(248, 250, 252);
-    doc.setDrawColor(203, 213, 225);
-    doc.roundedRect(margin, y, stripW, 20, 3, 3, 'FD');
-    doc.setTextColor(100, 116, 139);
-    doc.setFontSize(7.2);
-    doc.setFont(undefined, 'bold');
-    doc.text('ANTES DO SOLAR', margin + 5, y + 6.8);
-    doc.setTextColor(30, 41, 59);
-    doc.setFontSize(9.5);
-    doc.text('~ R$ 100/mês • Sem conforto térmico', margin + 5, y + 15, { maxWidth: stripW - 8 });
-
-    doc.setFillColor(...softTheme);
-    doc.setDrawColor(...borderTheme);
-    doc.roundedRect(margin + stripW + 8, y, stripW, 20, 3, 3, 'FD');
-    doc.setTextColor(...theme);
-    doc.setFontSize(7.2);
-    doc.setFont(undefined, 'bold');
-    doc.text('HOJE NA ROTINA', margin + stripW + 13, y + 6.8);
-    doc.setTextColor(15, 23, 42);
-    doc.setFontSize(9.5);
-    doc.text('~ R$ 38/mês • Casa completa', margin + stripW + 13, y + 15, { maxWidth: stripW - 8 });
-
-    y += 26;
-    const highlights = [
-      { title: '2 Ar-Condicionados', desc: 'Quarto + sala/cozinha sem culpa' },
-      { title: 'Secadora em ~2h30', desc: 'Adeus ao sufoco do varal' },
-      { title: 'Fogão e Forno Elétricos', desc: 'Pão e bolo em casa, menos gás' },
-    ];
-    const hGap = 5;
-    const hW = (contentWidth - hGap * 2) / 3;
-    highlights.forEach((h, i) => {
-      const hx = margin + i * (hW + hGap);
-      doc.setFillColor(255, 255, 255);
-      doc.setDrawColor(226, 232, 240);
-      doc.roundedRect(hx, y, hW, 17.5, 2.5, 2.5, 'FD');
-      doc.setFillColor(...theme);
-      doc.rect(hx, y, 2.5, 17.5, 'F');
-
-      doc.setTextColor(15, 23, 42);
-      doc.setFontSize(7.8);
-      doc.setFont(undefined, 'bold');
-      doc.text(h.title, hx + 5.5, y + 7, { maxWidth: hW - 8 });
-
-      doc.setTextColor(100, 116, 139);
-      doc.setFontSize(6.7);
-      doc.setFont(undefined, 'normal');
-      doc.text(h.desc, hx + 5.5, y + 13.2, { maxWidth: hW - 8 });
-    });
-
-    const footerH = 24;
-    const footerY = pageHeight - footerH;
-    y += 23.5;
-
-    const p1 =
-      'Antes da energia solar, a nossa conta girava em torno de R$ 100/mês, mas o peso maior não era só o boleto: era a sensação constante de ter que segurar a vida. Não tínhamos ar-condicionado nem secadora, e cada aparelho novo parecia uma ameaça no orçamento. Nas noites abafadas, dormir virava luta — calor pesado, sono picado. No dia a dia, minha esposa sofria para tirar roupa do varal quando o tempo virava, com peças úmidas e chuva estragando o que tinha acabado de lavar. Aos finais de semana, receber família ou amigos exigia jogo de cintura, e até o pão e o bolo iam quase sempre para a padaria.';
-
-    const p2 =
-      'Quando colocamos o sistema solar, a casa respirou de novo. Hoje ligamos 2 ar-condicionados — quarto e sala/cozinha — sem aperto no peito. A secadora tirou um peso enorme das costas da minha esposa: em cerca de 2h30 a roupa sai seca e pronta. Com fogão e forno elétrico, fazemos pão e bolo em casa, reduzindo gás e idas extras à padaria — e, mesmo com tudo isso, a fatura daqui tem ficado na casa de R$ 38/mês.';
-
-    doc.setFontSize(8.8);
-    doc.setFont(undefined, 'normal');
-    const lineH = 4.35;
-    const p1Lines = doc.splitTextToSize(p1, textWidth);
-    const p2Lines = doc.splitTextToSize(p2, textWidth);
-    const boxH = Math.min(20 + p1Lines.length * lineH + 6 + p2Lines.length * lineH + 14, footerY - y - 6);
-
-    doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(226, 232, 240);
-    doc.roundedRect(margin, y, contentWidth, boxH, 4, 4, 'FD');
-
-    doc.setTextColor(...theme);
-    doc.setFontSize(10.2);
-    doc.setFont(undefined, 'bold');
-    doc.text(
-      'Quando a energia solar deixa de ser só uma conta menor — e vira paz em casa',
-      margin + padX,
-      y + 10,
-      { maxWidth: textWidth }
-    );
-
-    doc.setTextColor(51, 65, 85);
-    doc.setFontSize(8.8);
-    doc.setFont(undefined, 'normal');
-    let curY = y + 18.5;
-    for (const line of p1Lines) {
-      if (curY > y + boxH - 14) break;
-      doc.text(line, margin + padX, curY, { maxWidth: textWidth });
-      curY += lineH;
-    }
-
-    curY += 4.5;
-    for (const line of p2Lines) {
-      if (curY > y + boxH - 12) break;
-      doc.text(line, margin + padX, curY, { maxWidth: textWidth });
-      curY += lineH;
-    }
-
-    doc.setTextColor(...theme);
-    doc.setFontSize(8.5);
-    doc.setFont(undefined, 'bold');
-    doc.text('— Família RD Engenharia', pageWidth - margin - padX, y + boxH - 5.5, { align: 'right' });
-
-    doc.setFillColor(15, 23, 42);
-    doc.rect(0, footerY, pageWidth, footerH, 'F');
-
-    doc.setTextColor(226, 232, 240);
-    doc.setFontSize(7.3);
-    doc.setFont(undefined, 'normal');
-    doc.text(
-      'Relato real da nossa casa — resultados variam conforme dimensionamento, hábitos de consumo e regras da distribuidora.',
-      margin,
-      footerY + 9.5,
-      { maxWidth: contentWidth }
-    );
-
-    doc.setTextColor(148, 163, 184);
-    doc.setFontSize(7.2);
-    doc.text(
-      `${config.razao || 'RD Engenharia'} • CNPJ: ${config.cnpj || '---'} • WhatsApp: ${config.tel || '---'}`,
-      margin,
-      footerY + 17.5,
-      { maxWidth: contentWidth }
-    );
-
-    doc.setTextColor(51, 65, 85);
-    doc.setFontSize(9.8);
-    doc.setFont(undefined, 'normal');
-    doc.text(p1Lines, margin + 7, y + 21);
-
-    const p2Y = y + 21 + p1Lines.length * 5.2 + 6;
-    doc.text(p2Lines, margin + 7, p2Y);
-
-    const signY = y + boxH - 7;
-    doc.setTextColor(...theme);
-    doc.setFontSize(8.8);
-    doc.setFont(undefined, 'bold');
-    doc.text('— Família RD Engenharia', pageWidth - margin - 7, signY, { align: 'right' });
-
-    const footerY = pageHeight - 26;
-    doc.setFillColor(15, 23, 42);
-    doc.rect(0, footerY, pageWidth, 26, 'F');
-
-    doc.setTextColor(226, 232, 240);
-    doc.setFontSize(7.6);
-    doc.setFont(undefined, 'normal');
-    doc.text(
-      'Relato real da nossa casa — resultados variam conforme dimensionamento, hábitos de consumo e regras da distribuidora.',
-      margin,
-      footerY + 9.5
-    );
-
-    doc.setTextColor(148, 163, 184);
-    doc.setFontSize(7.5);
-    doc.text(
-      `${config.razao || 'RD Engenharia'}  •  CNPJ: ${config.cnpj || '---'}  •  WhatsApp: ${config.tel || '---'}`,
-      margin,
-      footerY + 18.5
-    );
-  };
-
   // --- GERAÇÃO DE PDF ---
   const generatePDF = async () => {
     setIsGenerating(true);
@@ -1423,6 +1393,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       drawPresentationPage(doc, theme, companyConfig);
       doc.addPage();
 
+      // --- CABEÇALHO DA 2.ª PÁGINA ---
       doc.setFillColor(...theme);
       doc.rect(0, 0, 210, 35, 'F');
       doc.setTextColor(255);
@@ -1684,6 +1655,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.setTextColor(150);
       doc.text('* ORÇAMENTO VÁLIDO POR 7 DIAS.', 15, y);
 
+      // --- PÁGINA 3: DEPOIMENTO REAL (APENAS ON-GRID) ---
       if (systemType === 'On-Grid') {
         doc.addPage();
         drawTestimonialPage(doc, theme, companyConfig);
