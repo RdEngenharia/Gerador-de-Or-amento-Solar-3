@@ -315,7 +315,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         ).toFixed(2)
       : '0.00';
 
-    // Cabeçalho (logo PNG sem borda branca, igual aos outros PDFs)
     doc.setFillColor(...theme);
     doc.rect(0, 0, pageWidth, 32, 'F');
 
@@ -339,7 +338,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       } catch {}
     }
 
-    // Dados do Cliente
     let y = 39;
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(203, 213, 225);
@@ -362,7 +360,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       y + 19.8
     );
 
-    // Tabela de Itens Selecionados
     y += 29;
     const showPriceCol = hasStandaloneItemPrices;
     const cols = showPriceCol
@@ -537,7 +534,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       y += rowH;
     });
 
-    // Observações adicionais (se houver)
     if (standaloneNotes.trim()) {
       y += 5;
       const obsLines = doc.splitTextToSize(standaloneNotes.trim(), contentWidth - 8);
@@ -554,7 +550,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       y += obsH;
     }
 
-    // Quadro Financeiro
     y += 6;
     doc.setFillColor(...theme);
     doc.roundedRect(margin, y, contentWidth, 17, 2.5, 2.5, 'F');
@@ -579,7 +574,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       y += 14.5;
     }
 
-    // Garantias, Vida Útil e Condições
     const legalText =
       'As garantias dos equipamentos seguem os prazos e condições dos respectivos fabricantes. O cabeamento solar não possui garantia de fabricante no formato de equipamento, sendo informada sua vida útil estimada de pelo menos 35 anos. Orçamento avulso válido por 7 dias, sujeito à disponibilidade de estoque.';
     const wrappedLegal = doc.splitTextToSize(legalText, contentWidth - 8);
@@ -753,7 +747,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
     y += cardH * 2 + gap + 9;
 
-    // --- LINHA DO TEMPO DO PROJETO ---
     doc.setTextColor(30, 41, 59);
     doc.setFontSize(12.5);
     doc.setFont(undefined, 'bold');
@@ -830,7 +823,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
     y += stepH + 9;
 
-    // --- GARANTIAS ---
     doc.setTextColor(30, 41, 59);
     doc.setFontSize(12.5);
     doc.setFont(undefined, 'bold');
@@ -1082,6 +1074,185 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     );
   };
 
+  // --- PÁGINA 3: DEPOIMENTO REAL (SOMENTE ON-GRID) ---
+  const drawTestimonialPage = (
+    doc: jsPDF,
+    theme: [number, number, number],
+    config: CompanyConfig
+  ) => {
+    const pageWidth = 210;
+    const pageHeight = 297;
+    const margin = 16;
+    const contentWidth = pageWidth - margin * 2;
+    const [r, g, b] = theme;
+
+    const softTheme: [number, number, number] = [
+      Math.min(255, Math.round(r + (255 - r) * 0.93)),
+      Math.min(255, Math.round(g + (255 - g) * 0.93)),
+      Math.min(255, Math.round(b + (255 - b) * 0.93)),
+    ];
+    const borderTheme: [number, number, number] = [
+      Math.min(255, Math.round(r + (255 - r) * 0.74)),
+      Math.min(255, Math.round(g + (255 - g) * 0.74)),
+      Math.min(255, Math.round(b + (255 - b) * 0.74)),
+    ];
+
+    doc.setFillColor(252, 253, 255);
+    doc.rect(0, 0, pageWidth, pageHeight, 'F');
+
+    doc.setFillColor(...theme);
+    doc.rect(0, 0, pageWidth, 32, 'F');
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(14.5);
+    doc.setFont(undefined, 'bold');
+    doc.text('Prova Real — Qualidade de Vida', margin, 14);
+
+    doc.setFontSize(8.8);
+    doc.setFont(undefined, 'normal');
+    doc.text(
+      'Relato de quem vive a energia solar no dia a dia — além da economia na fatura',
+      margin,
+      23
+    );
+
+    if (config.logo) {
+      try {
+        const boxX = pageWidth - margin - 34;
+        const boxY = 5.5;
+        const boxW = 34;
+        const boxH = 21;
+        doc.setFillColor(255, 255, 255);
+        doc.roundedRect(boxX, boxY, boxW, boxH, 2.5, 2.5, 'F');
+
+        const props = doc.getImageProperties(config.logo);
+        const pad = 2;
+        const ratio = Math.min((boxW - pad * 2) / props.width, (boxH - pad * 2) / props.height);
+        const drawW = props.width * ratio;
+        const drawH = props.height * ratio;
+        doc.addImage(
+          config.logo,
+          getImageFormat(config.logo),
+          boxX + (boxW - drawW) / 2,
+          boxY + (boxH - drawH) / 2,
+          drawW,
+          drawH
+        );
+      } catch {}
+    }
+
+    let y = 42;
+    const stripW = (contentWidth - 8) / 2;
+
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(margin, y, stripW, 22, 3, 3, 'FD');
+    doc.setTextColor(100, 116, 139);
+    doc.setFontSize(7.5);
+    doc.setFont(undefined, 'bold');
+    doc.text('ANTES DO SOLAR', margin + 5, y + 7.5);
+    doc.setTextColor(30, 41, 59);
+    doc.setFontSize(10.5);
+    doc.text('~ R$ 100/mês  •  Sem conforto térmico', margin + 5, y + 16.5);
+
+    doc.setFillColor(...softTheme);
+    doc.setDrawColor(...borderTheme);
+    doc.roundedRect(margin + stripW + 8, y, stripW, 22, 3, 3, 'FD');
+    doc.setTextColor(...theme);
+    doc.setFontSize(7.5);
+    doc.setFont(undefined, 'bold');
+    doc.text('HOJE NA ROTINA', margin + stripW + 13, y + 7.5);
+    doc.setTextColor(15, 23, 42);
+    doc.setFontSize(10.5);
+    doc.text('~ R$ 38/mês  •  Casa completa', margin + stripW + 13, y + 16.5);
+
+    y += 30;
+    const highlights = [
+      { title: '2 Ar-Condicionados', desc: 'Quarto + sala/cozinha sem culpa' },
+      { title: 'Secadora em ~2h30', desc: 'Adeus ao sufoco do varal' },
+      { title: 'Fogão e Forno Elétricos', desc: 'Pão e bolo em casa, menos gás' },
+    ];
+    const hGap = 5;
+    const hW = (contentWidth - hGap * 2) / 3;
+    highlights.forEach((h, i) => {
+      const hx = margin + i * (hW + hGap);
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(226, 232, 240);
+      doc.roundedRect(hx, y, hW, 19, 2.5, 2.5, 'FD');
+      doc.setFillColor(...theme);
+      doc.rect(hx, y, 2.5, 19, 'F');
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFontSize(8.2);
+      doc.setFont(undefined, 'bold');
+      doc.text(h.title, hx + 6, y + 7.5);
+
+      doc.setTextColor(100, 116, 139);
+      doc.setFontSize(7.2);
+      doc.setFont(undefined, 'normal');
+      doc.text(h.desc, hx + 6, y + 14);
+    });
+
+    y += 27;
+    const p1 =
+      'Antes da energia solar, a nossa conta girava em torno de R$ 100/mês, mas o peso maior não era só o boleto: era a sensação constante de ter que segurar a vida. A gente não tinha ar-condicionado, não tinha secadora, e cada aparelho novo parecia uma ameaça no orçamento. Nas noites mais abafadas, dormir virava luta — calor pesado, sono picado, acordando cansado. No dia a dia, o cansaço vinha junto com a rotina da casa: minha esposa sofrendo para tirar roupa do varal quando o tempo virava, peça úmida, chuva estragando o que tinha acabado de lavar. E aos finais de semana, receber família ou amigos exigia jogo de cintura, porque faltava conforto térmico e sobrava preocupação. Até o pão e o bolo do café iam quase sempre para a padaria.';
+
+    const p2 =
+      'Quando colocamos o sistema solar, a casa respirou de novo. Hoje ligamos 2 ar-condicionados — um no quarto e outro pegando sala e cozinha — sem aquele aperto no peito na hora de apertar o controle. A secadora de roupas tirou um peso enorme das costas da minha esposa: adeus varal, em cerca de 2 horas e meia a roupa sai seca e pronta. Com fogão e forno elétrico, fazemos pão e bolo em casa, cortando gás de cozinha e idas extras à padaria. E, mesmo com tudo isso rodando, a fatura daqui tem ficado na casa de R$ 38/mês.';
+
+    const p1Lines = doc.splitTextToSize(p1, contentWidth - 14);
+    const p2Lines = doc.splitTextToSize(p2, contentWidth - 14);
+    const boxH = p1Lines.length * 5.2 + p2Lines.length * 5.2 + 28;
+
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(margin, y, contentWidth, boxH, 4, 4, 'FD');
+
+    doc.setTextColor(...theme);
+    doc.setFontSize(11.5);
+    doc.setFont(undefined, 'bold');
+    doc.text(
+      'Quando a energia solar deixa de ser só uma conta menor — e vira paz em casa',
+      margin + 7,
+      y + 11
+    );
+
+    doc.setTextColor(51, 65, 85);
+    doc.setFontSize(9.8);
+    doc.setFont(undefined, 'normal');
+    doc.text(p1Lines, margin + 7, y + 21);
+
+    const p2Y = y + 21 + p1Lines.length * 5.2 + 6;
+    doc.text(p2Lines, margin + 7, p2Y);
+
+    const signY = y + boxH - 7;
+    doc.setTextColor(...theme);
+    doc.setFontSize(8.8);
+    doc.setFont(undefined, 'bold');
+    doc.text('— Família RD Engenharia', pageWidth - margin - 7, signY, { align: 'right' });
+
+    const footerY = pageHeight - 26;
+    doc.setFillColor(15, 23, 42);
+    doc.rect(0, footerY, pageWidth, 26, 'F');
+
+    doc.setTextColor(226, 232, 240);
+    doc.setFontSize(7.6);
+    doc.setFont(undefined, 'normal');
+    doc.text(
+      'Relato real da nossa casa — resultados variam conforme dimensionamento, hábitos de consumo e regras da distribuidora.',
+      margin,
+      footerY + 9.5
+    );
+
+    doc.setTextColor(148, 163, 184);
+    doc.setFontSize(7.5);
+    doc.text(
+      `${config.razao || 'RD Engenharia'}  •  CNPJ: ${config.cnpj || '---'}  •  WhatsApp: ${config.tel || '---'}`,
+      margin,
+      footerY + 18.5
+    );
+  };
+
   // --- GERAÇÃO DE PDF ---
   const generatePDF = async () => {
     setIsGenerating(true);
@@ -1199,7 +1370,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       drawPresentationPage(doc, theme, companyConfig);
       doc.addPage();
 
-      // --- CABEÇALHO DA 2.ª PÁGINA (COM LOGO E DADOS DA EMPRESA) ---
       doc.setFillColor(...theme);
       doc.rect(0, 0, 210, 35, 'F');
       doc.setTextColor(255);
@@ -1379,7 +1549,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       }, 0);
       const newEstimatedBill = faturaUG + totalRateioFatura;
       const monthlySaving = currentMonthlyBill - newEstimatedBill;
-      const tariffEscalation = 0.06; // 6% a.a. (premissa estimada de reajuste)
+      const tariffEscalation = 0.06;
 
       let accumulated25Years = 0;
       let accumulatedForPayback = 0;
@@ -1400,8 +1570,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
           }
         }
       }
-
-      const paybackMonths = paybackReached ? paybackYears * 12 : 0;
 
       y += 8;
       doc.setTextColor(60);
@@ -1462,6 +1630,11 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.setFontSize(7);
       doc.setTextColor(150);
       doc.text('* ORÇAMENTO VÁLIDO POR 7 DIAS.', 15, y);
+
+      if (systemType === 'On-Grid') {
+        doc.addPage();
+        drawTestimonialPage(doc, theme, companyConfig);
+      }
 
       doc.save(`Proposta_${clientName || 'RD_Solar'}.pdf`);
     } catch (error) {
@@ -1583,7 +1756,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
         {isStandalone ? (
           <div className="space-y-6">
-            {/* SELETOR DE ITENS DO ORÇAMENTO AVULSO */}
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
