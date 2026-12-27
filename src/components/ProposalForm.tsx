@@ -1185,7 +1185,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       const qtd = overrideQtdP ? Number(overrideQtdP) : calculatedQtdP || 0;
       const totalKwp = ((qtd * Number(panelPower)) / 1000).toFixed(2);
 
-      const custoKwhInjetado = 0.22;
+      const custoKwhInjetado = 0.35;
       const taxaMinima = 50.0;
 
       const mediaUG =
@@ -1364,7 +1364,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.setFont(undefined, 'bold');
       doc.text('RETORNO FINANCEIRO E ECONOMIA', 15, y);
 
-      const tariff = 0.95;
+      const tariff = 1.17;
       const totalMonthlyCons =
         consumptionType === 'media'
           ? parseFloat(avgConsumption || '0')
@@ -2438,7 +2438,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                         </p>
                         <p className="text-4xl font-black text-white text-center">
                           {(() => {
-                            const tariff = 0.95;
+                            const tariff = 1.17;
                             const totalMonthlyCons =
                               consumptionType === 'media'
                                 ? parseFloat(avgConsumption || '0')
@@ -2455,9 +2455,9 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
                                 ? parseFloat(avgConsumption || '0')
                                 : monthlyConsumptions.reduce((a, b) => Number(a) + Number(b), 0) / 12) *
                               (1 - simultaneity);
-                            const fUG = Math.max(50, injetadoUG * 0.22);
+                            const fUG = Math.max(50, injetadoUG * 0.35);
                             const fRateio = compensationUnits.reduce(
-                              (acc, u) => acc + Math.max(50, (parseFloat(u.consumption) || 0) * 0.22),
+                              (acc, u) => acc + Math.max(50, (parseFloat(u.consumption) || 0) * 0.35),
                               0
                             );
 
