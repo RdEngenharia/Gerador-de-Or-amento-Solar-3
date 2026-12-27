@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Component, ErrorInfo, ReactNode } from 'react';
 import {
   Users,
   Zap,
@@ -15,6 +15,11 @@ import {
   BatteryCharging,
   Droplets,
   ClipboardList,
+  AlertTriangle,
+  Check,
+  Copy,
+  Download,
+  X,
 } from 'lucide-react';
 import {
   CompanyConfig,
@@ -36,6 +41,246 @@ import { Chart, registerables } from 'chart.js';
 import { analyzeEnergyConsumption } from '../services/gemini';
 
 Chart.register(...registerables);
+
+// --- DIAGNÓSTICO E ERROR BOUNDARY ---
+type DiagnosticSeverity = 'error' | 'warn' | 'info';
+
+interface DiagnosticEntry {
+  id: string;
+  timestamp: string;
+  stage: string;
+  severity: DiagnosticSeverity;
+  message: string;
+  stack?: string;
+  snapshot?: Record<string, unknown>;
+}
+
+interface ErrorBoundaryProps {
+  children: ReactNode;
+  onCaptureError: (stage: string, error: unknown, extra?: Record<string, unknown>) => void;
+}
+
+interface ErrorBoundaryState {
+  hasError: boolean;
+  errorMessage: string;
+  errorStack?: string;
+}
+
+class ProposalErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  state: ErrorBoundaryState = {
+    hasError: false,
+    errorMessage: '',
+    errorStack: undefined,
+  };
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return {
+      hasError: true,
+      errorMessage: error?.message || 'Erro inesperado de renderização',
+      errorStack: error?.stack,
+    };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    this.props.onCaptureError('render:boundary', error, {
+      componentStack: info.componentStack,
+    });
+  }
+
+  private handleReset = () => {
+    this.setState({ hasError: false, errorMessage: '', errorStack: undefined });
+  };
+
+  render() {
+    if (!this.state.hasError) {
+      return this.props.children;
+    }
+
+    return (
+      <div className="bg-red-50 border-2 border-red-200 rounded-[2rem] p-8 space-y-4">
+        <div className="flex items-center gap-3 text-red-700">
+          <AlertTriangle size={24} />
+          <h3 className="text-lg font-black uppercase tracking-tight">
+            Falha de Renderização no Formulário
+          </h3>
+        </div>
+        <p className="text-sm text-red-900 font-bold">{this.state.errorMessage}</p>
+        {this.state.errorStack && (
+          <pre className="bg-slate-950 text-red-200 text-[11px] p-4 rounded-2xl overflow-x-auto max-h-52">
+            {this.state.errorStack}
+          </pre>
+        )}
+        <button
+          type="button"
+          onClick={this.handleReset}
+          className="px-5 py-3 rounded-xl bg-red-600 text-white text-xs font-black uppercase tracking-wider hover:bg-red-700"
+        >
+          Tentar Recuperar Tela
+        </button>
+      </div>
+    );
+  }
+}
+
+interface DiagnosticsModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  entries: DiagnosticEntry[];
+  onClear: () => void;
+  contextMeta: Record<string, unknown>;
+}
+
+function ProposalDiagnosticsModal({
+  isOpen,
+  onClose,
+  entries,
+  onClear,
+  contextMeta,
+}: DiagnosticsModalProps) {
+  const [filter, setFilter] = useState<'all' | DiagnosticSeverity>('all');
+  const [copied, setCopied] = useState(false);
+
+  if (!isOpen) return null;
+
+  const filtered =
+    filter === 'all' ? entries : entries.filter((item) => item.severity === filter);
+
+  const buildReport = () =>
+    JSON.stringify(
+      {
+        generatedAt: new Date().toISOString(),
+        url: typeof window !== 'undefined' ? window.location.href : '',
+        userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+        context: contextMeta,
+        entries: filtered,
+      },
+      null,
+      2
+    );
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(buildReport());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {}
+  };
+
+  const handleDownloadJson = () => {
+    const blob = new Blob([buildReport()], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `diagnostico_proposta_${Date.now()}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-white w-full max-w-4xl max-h-[88vh] rounded-[2rem] shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+        <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-black uppercase tracking-widest">
+              Página de Diagnóstico / Logs do Orçamento
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              {entries.length} registro(s) • Copie o JSON para colar direto na análise
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-orange-600 text-white text-xs font-bold hover:bg-orange-700"
+            >
+              {copied ? <Check size={14} /> : <Copy size={14} />}
+              {copied ? 'Copiado' : 'Copiar Relatório'}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadJson}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold hover:bg-slate-700"
+            >
+              <Download size={14} /> JSON
+            </button>
+            <button
+              type="button"
+              onClick={onClear}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 text-red-300 text-xs font-bold hover:bg-slate-700"
+            >
+              <Trash2 size={14} /> Limpar
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white"
+              aria-label="Fechar diagnóstico"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
+
+        <div className="px-6 py-3 bg-slate-50 border-b border-slate-200 flex items-center gap-2">
+          {(['all', 'error', 'warn', 'info'] as const).map((level) => (
+            <button
+              key={level}
+              type="button"
+              onClick={() => setFilter(level)}
+              className={`px-3 py-1 rounded-lg text-[11px] font-black uppercase ${
+                filter === level
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-white text-slate-600 border border-slate-200'
+              }`}
+            >
+              {level === 'all' ? 'Todos' : level}
+            </button>
+          ))}
+        </div>
+
+        <div className="p-6 overflow-y-auto space-y-3 flex-1">
+          {filtered.length === 0 ? (
+            <div className="text-center py-12 text-slate-400 text-sm italic">
+              Nenhum erro ou aviso registrado nesta etapa.
+            </div>
+          ) : (
+            filtered.map((entry) => (
+              <div
+                key={entry.id}
+                className={`rounded-2xl border p-4 space-y-2 ${
+                  entry.severity === 'error'
+                    ? 'bg-red-50/70 border-red-200'
+                    : entry.severity === 'warn'
+                      ? 'bg-amber-50/70 border-amber-200'
+                      : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-black uppercase text-slate-800">
+                    [{entry.severity}] {entry.stage}
+                  </span>
+                  <span className="text-slate-500 font-mono">{entry.timestamp}</span>
+                </div>
+                <p className="text-xs font-bold text-slate-900">{entry.message}</p>
+                {entry.snapshot && (
+                  <pre className="bg-white/80 border border-slate-200 rounded-xl p-2.5 text-[10px] text-slate-700 overflow-x-auto">
+                    {JSON.stringify(entry.snapshot, null, 2)}
+                  </pre>
+                )}
+                {entry.stack && (
+                  <pre className="bg-slate-900 text-slate-200 rounded-xl p-2.5 text-[10px] overflow-x-auto max-h-40">
+                    {entry.stack}
+                  </pre>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 interface ProposalFormProps {
   companyConfig: CompanyConfig;
@@ -181,6 +426,10 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [laborValue, setLaborValue] = useState(0);
   const [formattedLaborValue, setFormattedLaborValue] = useState('');
 
+  // --- ESTADOS DE DIAGNÓSTICO ---
+  const [diagnostics, setDiagnostics] = useState<DiagnosticEntry[]>([]);
+  const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState(false);
+
   const isHybrid = systemType === 'Híbrido';
   const isPump = systemType === 'Bombeamento Solar';
   const isStandalone = systemType === 'Avulso';
@@ -225,6 +474,43 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+
+  const pushDiagnostic = (
+    severity: DiagnosticSeverity,
+    stage: string,
+    errorOrMessage: unknown,
+    extraSnapshot?: Record<string, unknown>
+  ) => {
+    const isErr = errorOrMessage instanceof Error;
+    const message = isErr
+      ? errorOrMessage.message
+      : typeof errorOrMessage === 'string'
+        ? errorOrMessage
+        : 'Falha não especificada';
+
+    const entry: DiagnosticEntry = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      timestamp: new Date().toLocaleTimeString('pt-BR'),
+      stage,
+      severity,
+      message,
+      stack: isErr ? errorOrMessage.stack : undefined,
+      snapshot: {
+        systemType,
+        clientName: clientName || '(vazio)',
+        quoteDate,
+        totalInvest,
+        panelPower,
+        cityHsp,
+        ...extraSnapshot,
+      },
+    };
+
+    setDiagnostics((prev) => [entry, ...prev].slice(0, 100));
+  };
+
+  const errorCount = diagnostics.filter((e) => e.severity === 'error').length;
+  const warnCount = diagnostics.filter((e) => e.severity === 'warn').length;
 
   // --- LÓGICA DE DIMENSIONAMENTO ---
   useEffect(() => {
@@ -272,6 +558,23 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const getImageFormat = (dataUrl: string): 'JPEG' | 'PNG' =>
     dataUrl.includes('image/jpeg') || dataUrl.includes('image/jpg') ? 'JPEG' : 'PNG';
 
+  const safeAddImage = (
+    doc: jsPDF,
+    slot: string,
+    dataUrl: string,
+    format: 'JPEG' | 'PNG',
+    x: number,
+    y: number,
+    w: number,
+    h: number
+  ) => {
+    try {
+      doc.addImage(dataUrl, format, x, y, w, h);
+    } catch (err) {
+      pushDiagnostic('warn', 'pdf:addImage', err, { slot });
+    }
+  };
+
   const drawScopeNote = (
     doc: jsPDF,
     x: number,
@@ -311,7 +614,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       Math.min(255, Math.round(b + (255 - b) * 0.72)),
     ];
 
-    // Cabeçalho
     doc.setFillColor(...theme);
     doc.rect(0, 0, pageWidth, 32, 'F');
     doc.setTextColor(255, 255, 255);
@@ -336,7 +638,9 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         const ratio = Math.min((boxW - pad * 2) / props.width, (boxH - pad * 2) / props.height);
         const drawW = props.width * ratio;
         const drawH = props.height * ratio;
-        doc.addImage(
+        safeAddImage(
+          doc,
+          'testimonial:logo',
           config.logo,
           getImageFormat(config.logo),
           boxX + (boxW - drawW) / 2,
@@ -344,7 +648,9 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
           drawW,
           drawH
         );
-      } catch {}
+      } catch (err) {
+        pushDiagnostic('warn', 'pdf:logoProps', err, { slot: 'testimonial:logo' });
+      }
     }
 
     let y = 39;
@@ -417,7 +723,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     const p2 =
       'Quando colocamos o sistema solar, a casa respirou de novo. Hoje ligamos 2 ar-condicionados — quarto e sala/cozinha — sem aperto no peito. A secadora tirou um peso enorme das costas da minha esposa: em cerca de 2h30 a roupa sai seca e pronta. Com fogão e forno elétrico, fazemos pão e bolo em casa, reduzindo gás e idas extras à padaria — e, mesmo com tudo isso, a fatura daqui tem ficado na casa de R$ 38/mês.';
 
-    // Mede sempre APÓS definir fontSize e font
     doc.setFontSize(8.7);
     doc.setFont(undefined, 'normal');
     const lineH = 4.3;
@@ -466,7 +771,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       align: 'right',
     });
 
-    // Rodapé fixo no fundo da página
     doc.setFillColor(15, 23, 42);
     doc.rect(0, footerY, pageWidth, footerH, 'F');
 
@@ -535,9 +839,16 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     doc.text('ORÇAMENTO AVULSO — FOLHA ÚNICA (ITENS SELECIONADOS)', margin, 26);
 
     if (companyConfig.logo) {
-      try {
-        doc.addImage(companyConfig.logo, getImageFormat(companyConfig.logo), 166, 3.5, 32, 25);
-      } catch {}
+      safeAddImage(
+        doc,
+        'standalone:logo',
+        companyConfig.logo,
+        getImageFormat(companyConfig.logo),
+        166,
+        3.5,
+        32,
+        25
+      );
     }
 
     let y = 39;
@@ -839,7 +1150,8 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     if (config.coverImage && config.coverImage.startsWith('data:image/')) {
       try {
         doc.addImage(config.coverImage, getImageFormat(config.coverImage), 0, 0, pageWidth, 42);
-      } catch {
+      } catch (err) {
+        pushDiagnostic('warn', 'pdf:addImage', err, { slot: 'presentation:cover' });
         doc.setFillColor(...theme);
         doc.rect(0, 0, pageWidth, 42, 'F');
       }
@@ -879,8 +1191,19 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
           const drawX = boxX + (boxW - drawW) / 2;
           const drawY = boxY + (boxH - drawH) / 2;
 
-          doc.addImage(config.logo, getImageFormat(config.logo), drawX, drawY, drawW, drawH);
-        } catch {}
+          safeAddImage(
+            doc,
+            'presentation:logo',
+            config.logo,
+            getImageFormat(config.logo),
+            drawX,
+            drawY,
+            drawW,
+            drawH
+          );
+        } catch (err) {
+          pushDiagnostic('warn', 'pdf:logoProps', err, { slot: 'presentation:logo' });
+        }
       }
     }
 
@@ -968,9 +1291,16 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     const stepH = 42;
 
     if (config.timelineImage && config.timelineImage.startsWith('data:image/')) {
-      try {
-        doc.addImage(config.timelineImage, getImageFormat(config.timelineImage), margin, y, contentWidth, stepH);
-      } catch {}
+      safeAddImage(
+        doc,
+        'presentation:timeline',
+        config.timelineImage,
+        getImageFormat(config.timelineImage),
+        margin,
+        y,
+        contentWidth,
+        stepH
+      );
     } else {
       steps.forEach((item, i) => {
         const x = margin + i * (stepW + arrowGap);
@@ -1053,9 +1383,16 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     const wCardH = 30;
 
     if (config.warrantyImage && config.warrantyImage.startsWith('data:image/')) {
-      try {
-        doc.addImage(config.warrantyImage, getImageFormat(config.warrantyImage), margin, y, contentWidth, wCardH);
-      } catch {}
+      safeAddImage(
+        doc,
+        'presentation:warranty',
+        config.warrantyImage,
+        getImageFormat(config.warrantyImage),
+        margin,
+        y,
+        contentWidth,
+        wCardH
+      );
     } else {
       warranties.forEach((item, i) => {
         const x = margin + i * (wCardW + wGap);
@@ -1127,7 +1464,8 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     if (cover && cover.startsWith('data:image/')) {
       try {
         doc.addImage(cover, getImageFormat(cover), 0, 0, pageWidth, 42);
-      } catch {
+      } catch (err) {
+        pushDiagnostic('warn', 'pdf:addImage', err, { slot: 'pump:cover' });
         doc.setFillColor(...theme);
         doc.rect(0, 0, pageWidth, 42, 'F');
       }
@@ -1283,12 +1621,22 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       const doc = new jsPDF();
       const theme = hexToRgb(companyConfig.themeColor);
 
+      if (!companyConfig.logo) {
+        pushDiagnostic('warn', 'pdf:preflight', 'Logo da empresa não configurada.');
+      }
+
       if (isStandalone) {
+        if (totalInvest <= 0) {
+          pushDiagnostic('warn', 'pdf:preflight', 'Orçamento avulso com valor total zerado.');
+        }
         generateStandalonePDF(doc, theme);
         return;
       }
 
       if (isPump) {
+        if (totalInvest <= 0) {
+          pushDiagnostic('warn', 'pdf:preflight', 'Bombeamento solar com valor total zerado.');
+        }
         drawPumpPresentationPage(doc, theme, companyConfig);
         doc.addPage();
 
@@ -1304,9 +1652,16 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
         doc.text('Soluções em Bombeamento Solar', 15, 28);
 
         if (companyConfig.logo) {
-          try {
-            doc.addImage(companyConfig.logo, getImageFormat(companyConfig.logo), 165, 3, 30, 25);
-          } catch {}
+          safeAddImage(
+            doc,
+            'pump:logo',
+            companyConfig.logo,
+            getImageFormat(companyConfig.logo),
+            165,
+            3,
+            30,
+            25
+          );
         }
 
         let y = 48;
@@ -1379,6 +1734,13 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       const qtd = overrideQtdP ? Number(overrideQtdP) : calculatedQtdP || 0;
       const totalKwp = ((qtd * Number(panelPower)) / 1000).toFixed(2);
 
+      if (qtd <= 0) {
+        pushDiagnostic('warn', 'pdf:preflight', 'Quantidade de módulos igual a 0; verifique consumo ou override.');
+      }
+      if (totalInvest <= 0) {
+        pushDiagnostic('warn', 'pdf:preflight', 'Investimento total igual a R$ 0,00.');
+      }
+
       const custoKwhInjetado = 0.35;
       const taxaMinima = 50.0;
 
@@ -1393,7 +1755,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       drawPresentationPage(doc, theme, companyConfig);
       doc.addPage();
 
-      // --- CABEÇALHO DA 2.ª PÁGINA ---
       doc.setFillColor(...theme);
       doc.rect(0, 0, 210, 35, 'F');
       doc.setTextColor(255);
@@ -1406,9 +1767,16 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.text('Soluções Inteligentes em Energia Fotovoltaica', 15, 28);
 
       if (companyConfig.logo) {
-        try {
-          doc.addImage(companyConfig.logo, getImageFormat(companyConfig.logo), 165, 3, 30, 25);
-        } catch {}
+        safeAddImage(
+          doc,
+          'page2:logo',
+          companyConfig.logo,
+          getImageFormat(companyConfig.logo),
+          165,
+          3,
+          30,
+          25
+        );
       }
 
       let y = 45;
@@ -1449,9 +1817,11 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
           });
 
           const chartImg = chart.toBase64Image();
-          doc.addImage(chartImg, 'PNG', 15, y + 4, 180, 50);
+          safeAddImage(doc, 'page2:chart', chartImg, 'PNG', 15, y + 4, 180, 50);
           chart.destroy();
         }
+      } else {
+        pushDiagnostic('warn', 'pdf:chart', 'Canvas do gráfico não encontrado.');
       }
 
       y += 60;
@@ -1482,19 +1852,40 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       }
 
       if (companyConfig.panelImage) {
-        try {
-          doc.addImage(companyConfig.panelImage, getImageFormat(companyConfig.panelImage), 165, y + 8, 20, 20);
-        } catch {}
+        safeAddImage(
+          doc,
+          'page2:panel',
+          companyConfig.panelImage,
+          getImageFormat(companyConfig.panelImage),
+          165,
+          y + 8,
+          20,
+          20
+        );
       }
       if (activeInverterImg) {
-        try {
-          doc.addImage(activeInverterImg, getImageFormat(activeInverterImg), 140, y + 8, 20, 20);
-        } catch {}
+        safeAddImage(
+          doc,
+          'page2:inverter',
+          activeInverterImg,
+          getImageFormat(activeInverterImg),
+          140,
+          y + 8,
+          20,
+          20
+        );
       }
       if (isHybrid && activeBatteryImg) {
-        try {
-          doc.addImage(activeBatteryImg, getImageFormat(activeBatteryImg), 115, y + 8, 20, 20);
-        } catch {}
+        safeAddImage(
+          doc,
+          'page2:battery',
+          activeBatteryImg,
+          getImageFormat(activeBatteryImg),
+          115,
+          y + 8,
+          20,
+          20
+        );
       }
 
       y += specBoxHeight + 8;
@@ -1641,8 +2032,10 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
             const drawX = bx + (bankSlotW - drawW) / 2;
             const drawY = y + (bankSlotH - drawH) / 2;
 
-            doc.addImage(bankImg, getImageFormat(bankImg), drawX, drawY, drawW, drawH);
-          } catch {}
+            safeAddImage(doc, `page2:bank:${idx}`, bankImg, getImageFormat(bankImg), drawX, drawY, drawW, drawH);
+          } catch (err) {
+            pushDiagnostic('warn', 'pdf:bankProps', err, { slot: `page2:bank:${idx}` });
+          }
         });
         y += bankSlotH + 3;
       }
@@ -1655,7 +2048,6 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.setTextColor(150);
       doc.text('* ORÇAMENTO VÁLIDO POR 7 DIAS.', 15, y);
 
-      // --- PÁGINA 3: DEPOIMENTO REAL (APENAS ON-GRID) ---
       if (systemType === 'On-Grid') {
         doc.addPage();
         drawTestimonialPage(doc, theme, companyConfig);
@@ -1664,7 +2056,8 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       doc.save(`Proposta_${clientName || 'RD_Solar'}.pdf`);
     } catch (error) {
       console.error(error);
-      alert('Erro ao gerar PDF. Verifique os dados.');
+      pushDiagnostic('error', 'pdf:generate', error);
+      alert('Erro ao gerar PDF. Abra o painel de Logs / Erros para copiar o diagnóstico.');
     } finally {
       setIsGenerating(false);
     }
@@ -1672,1442 +2065,1486 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
 
   const handleAIAnalysis = async () => {
     setIsAnalyzing(true);
-    const result = await analyzeEnergyConsumption({
-      clientCity: hspCapitais.find((c) => c.hsp === cityHsp)?.capital || 'Desconhecida',
-      avgConsumption: Number(avgConsumption) || 0,
-      monthlyConsumptions: monthlyConsumptions.map((v) => Number(v) || 0),
-      panelPower: Number(panelPower),
-      inverterBrand,
-    });
-    setAiAnalysis(result);
-    setIsAnalyzing(false);
+    try {
+      const result = await analyzeEnergyConsumption({
+        clientCity: hspCapitais.find((c) => c.hsp === cityHsp)?.capital || 'Desconhecida',
+        avgConsumption: Number(avgConsumption) || 0,
+        monthlyConsumptions: monthlyConsumptions.map((v) => Number(v) || 0),
+        panelPower: Number(panelPower),
+        inverterBrand,
+      });
+      setAiAnalysis(result);
+    } catch (error) {
+      console.error(error);
+      pushDiagnostic('error', 'ai:analyze', error);
+    } finally {
+      setIsAnalyzing(false);
+    }
   };
 
   return (
-    <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-20">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <h2 className="text-3xl font-black text-slate-800 tracking-tighter uppercase italic">Novo Orçamento</h2>
-          <p className="text-slate-400 text-sm font-medium">Preencha os dados abaixo para gerar a proposta técnica.</p>
-        </div>
-        <button
-          onClick={generatePDF}
-          disabled={isGenerating}
-          className="flex items-center gap-2 bg-orange-600 text-white px-8 py-4 rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-orange-700 transition-all shadow-xl shadow-orange-900/20 active:scale-95 disabled:bg-slate-400"
-        >
-          {isGenerating ? 'Processando...' : <><FileDown size={18} /> Gerar Proposta PDF</>}
-        </button>
-      </div>
-
-      {/* PERFIL DO CLIENTE */}
-      <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-8">
-        <div className="md:col-span-2 flex items-center gap-2 mb-2">
-          <Users className="text-orange-600" size={18} />
-          <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Perfil do Cliente</span>
-        </div>
-
-        <div className="space-y-1">
-          <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Nome Completo</label>
-          <input
-            type="text"
-            value={clientName}
-            onChange={(e) => setClientName(e.target.value)}
-            className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:border-orange-500 outline-none transition-all font-bold"
-            placeholder="Ex: João Silva"
-          />
-        </div>
-
-        <div className="space-y-1">
-          <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">CPF / CNPJ</label>
-          <input
-            type="text"
-            value={clientDoc}
-            onChange={(e) => setClientDoc(e.target.value)}
-            className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:border-orange-500 outline-none transition-all font-bold"
-            placeholder="000.000.000-00"
-          />
+    <ProposalErrorBoundary
+      onCaptureError={(stage, err, extra) => pushDiagnostic('error', stage, err, extra)}
+    >
+      <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-20">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h2 className="text-3xl font-black text-slate-800 tracking-tighter uppercase italic">Novo Orçamento</h2>
+            <p className="text-slate-400 text-sm font-medium">Preencha os dados abaixo para gerar a proposta técnica.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsDiagnosticsOpen(true)}
+              className={`flex items-center gap-2 px-4 py-4 rounded-2xl font-black uppercase text-xs tracking-widest border transition-all ${
+                errorCount > 0
+                  ? 'bg-red-50 text-red-700 border-red-300 hover:bg-red-100'
+                  : warnCount > 0
+                    ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <AlertTriangle size={16} />
+              Logs / Erros ({diagnostics.length})
+            </button>
+            <button
+              onClick={generatePDF}
+              disabled={isGenerating}
+              className="flex items-center gap-2 bg-orange-600 text-white px-8 py-4 rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-orange-700 transition-all shadow-xl shadow-orange-900/20 active:scale-95 disabled:bg-slate-400"
+            >
+              {isGenerating ? 'Processando...' : <><FileDown size={18} /> Gerar Proposta PDF</>}
+            </button>
+          </div>
         </div>
 
-        <div className="md:col-span-2 space-y-1">
-          <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Endereço da Instalação</label>
-          <div className="relative">
-            <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300" size={18} />
+        {/* PERFIL DO CLIENTE */}
+        <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-8">
+          <div className="md:col-span-2 flex items-center gap-2 mb-2">
+            <Users className="text-orange-600" size={18} />
+            <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Perfil do Cliente</span>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Nome Completo</label>
             <input
               type="text"
-              value={clientAddress}
-              onChange={(e) => setClientAddress(e.target.value)}
-              className="w-full p-4 pl-12 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:border-orange-500 outline-none transition-all font-bold"
-              placeholder="Rua, Número, Bairro, Cidade - UF"
+              value={clientName}
+              onChange={(e) => setClientName(e.target.value)}
+              className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:border-orange-500 outline-none transition-all font-bold"
+              placeholder="Ex: João Silva"
             />
           </div>
-        </div>
-      </div>
 
-      {/* SELEÇÃO DE SISTEMA */}
-      <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100 space-y-8">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 uppercase tracking-[0.2em]">
-          <div className="flex items-center gap-2">
-            {isPump ? (
-              <Droplets className="text-orange-600" size={18} />
-            ) : isStandalone ? (
-              <ClipboardList className="text-orange-600" size={18} />
-            ) : (
-              <HardHat className="text-orange-600" size={18} />
-            )}
-            <span className="text-[10px] font-black text-slate-400">
-              {isPump
-                ? 'Bombeamento Solar'
-                : isStandalone
-                  ? 'Orçamento Avulso (1 Folha PDF)'
-                  : 'Engenharia e Equipamentos'}
-            </span>
+          <div className="space-y-1">
+            <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">CPF / CNPJ</label>
+            <input
+              type="text"
+              value={clientDoc}
+              onChange={(e) => setClientDoc(e.target.value)}
+              className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:border-orange-500 outline-none transition-all font-bold"
+              placeholder="000.000.000-00"
+            />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-1 rounded-xl">
-            {availableSystemTypes.map((tipo) => (
-              <button
-                key={tipo}
-                type="button"
-                onClick={() => setSystemType(tipo)}
-                className={`px-3 py-1.5 rounded-lg text-[9px] font-black transition-all ${
-                  systemType === tipo ? 'bg-orange-600 text-white shadow-md' : 'text-slate-400 hover:text-orange-600'
-                }`}
-              >
-                {tipo}
-              </button>
-            ))}
+          <div className="md:col-span-2 space-y-1">
+            <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Endereço da Instalação</label>
+            <div className="relative">
+              <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300" size={18} />
+              <input
+                type="text"
+                value={clientAddress}
+                onChange={(e) => setClientAddress(e.target.value)}
+                className="w-full p-4 pl-12 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:border-orange-500 outline-none transition-all font-bold"
+                placeholder="Rua, Número, Bairro, Cidade - UF"
+              />
+            </div>
           </div>
         </div>
 
-        {isStandalone ? (
-          <div className="space-y-6">
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
-                  Escolha o que entra neste orçamento avulso
-                </p>
+        {/* SELEÇÃO DE SISTEMA */}
+        <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100 space-y-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 uppercase tracking-[0.2em]">
+            <div className="flex items-center gap-2">
+              {isPump ? (
+                <Droplets className="text-orange-600" size={18} />
+              ) : isStandalone ? (
+                <ClipboardList className="text-orange-600" size={18} />
+              ) : (
+                <HardHat className="text-orange-600" size={18} />
+              )}
+              <span className="text-[10px] font-black text-slate-400">
+                {isPump
+                  ? 'Bombeamento Solar'
+                  : isStandalone
+                    ? 'Orçamento Avulso (1 Folha PDF)'
+                    : 'Engenharia e Equipamentos'}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-1 rounded-xl">
+              {availableSystemTypes.map((tipo) => (
                 <button
+                  key={tipo}
                   type="button"
-                  onClick={() => setAutoSumStandalone((v) => !v)}
-                  className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase border transition-all ${
-                    autoSumStandalone
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-300'
+                  onClick={() => setSystemType(tipo)}
+                  className={`px-3 py-1.5 rounded-lg text-[9px] font-black transition-all ${
+                    systemType === tipo ? 'bg-orange-600 text-white shadow-md' : 'text-slate-400 hover:text-orange-600'
                   }`}
                 >
-                  {autoSumStandalone ? 'Soma automática: ON' : 'Soma automática: OFF (Manual)'}
+                  {tipo}
                 </button>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {[
-                  { label: 'Placa Solar', active: includeStandalonePanel, toggle: () => setIncludeStandalonePanel((v) => !v) },
-                  { label: 'Inversor', active: includeStandaloneInverter, toggle: () => setIncludeStandaloneInverter((v) => !v) },
-                  { label: 'Estrutura', active: includeStandaloneStructure, toggle: () => setIncludeStandaloneStructure((v) => !v) },
-                  { label: 'Cabeamento', active: includeStandaloneCabling, toggle: () => setIncludeStandaloneCabling((v) => !v) },
-                  { label: 'String Box CC', active: includeStringBoxCC, toggle: () => setIncludeStringBoxCC((v) => !v) },
-                  { label: 'String Box CA', active: includeStringBoxCA, toggle: () => setIncludeStringBoxCA((v) => !v) },
-                  { label: 'Mão de Obra', active: includeStandaloneLabor, toggle: () => setIncludeStandaloneLabor((v) => !v) },
-                  { label: 'Frete', active: includeStandaloneFreight, toggle: () => setIncludeStandaloneFreight((v) => !v) },
-                ].map((chip) => (
+              ))}
+            </div>
+          </div>
+
+          {isStandalone ? (
+            <div className="space-y-6">
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
+                    Escolha o que entra neste orçamento avulso
+                  </p>
                   <button
-                    key={chip.label}
                     type="button"
-                    onClick={chip.toggle}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all ${
-                      chip.active
-                        ? 'bg-orange-600 text-white border-orange-600 shadow-sm'
-                        : 'bg-white text-slate-500 border-slate-200 hover:border-orange-400'
+                    onClick={() => setAutoSumStandalone((v) => !v)}
+                    className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase border transition-all ${
+                      autoSumStandalone
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-300'
                     }`}
                   >
-                    {chip.active ? '✓ ' : '+ '}
-                    {chip.label}
+                    {autoSumStandalone ? 'Soma automática: ON' : 'Soma automática: OFF (Manual)'}
                   </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {includeStandalonePanel && (
-                <>
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Placa Solar — Marca</label>
-                    <select
-                      value={standalonePanelBrand}
-                      onChange={(e) => setStandalonePanelBrand(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { label: 'Placa Solar', active: includeStandalonePanel, toggle: () => setIncludeStandalonePanel((v) => !v) },
+                    { label: 'Inversor', active: includeStandaloneInverter, toggle: () => setIncludeStandaloneInverter((v) => !v) },
+                    { label: 'Estrutura', active: includeStandaloneStructure, toggle: () => setIncludeStandaloneStructure((v) => !v) },
+                    { label: 'Cabeamento', active: includeStandaloneCabling, toggle: () => setIncludeStandaloneCabling((v) => !v) },
+                    { label: 'String Box CC', active: includeStringBoxCC, toggle: () => setIncludeStringBoxCC((v) => !v) },
+                    { label: 'String Box CA', active: includeStringBoxCA, toggle: () => setIncludeStringBoxCA((v) => !v) },
+                    { label: 'Mão de Obra', active: includeStandaloneLabor, toggle: () => setIncludeStandaloneLabor((v) => !v) },
+                    { label: 'Frete', active: includeStandaloneFreight, toggle: () => setIncludeStandaloneFreight((v) => !v) },
+                  ].map((chip) => (
+                    <button
+                      key={chip.label}
+                      type="button"
+                      onClick={chip.toggle}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider border transition-all ${
+                        chip.active
+                          ? 'bg-orange-600 text-white border-orange-600 shadow-sm'
+                          : 'bg-white text-slate-500 border-slate-200 hover:border-orange-400'
+                      }`}
                     >
-                      {paineisPadrao.map((p) => (
-                        <option key={p} value={p}>
-                          {p}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {standalonePanelBrand === 'Outro' && (
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Marca Manual da Placa</label>
-                      <input
-                        type="text"
-                        value={standaloneManualPanel}
-                        onChange={(e) => setStandaloneManualPanel(e.target.value)}
-                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                        placeholder="Ex: Tier 1 N-Type"
-                      />
-                    </div>
-                  )}
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Quantidade de Placas</label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={standalonePanelQty}
-                      onChange={(e) => setStandalonePanelQty(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Potência da Placa (Wp)</label>
-                    <input
-                      type="text"
-                      value={standalonePanelPower}
-                      onChange={(e) => setStandalonePanelPower(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      placeholder="Ex: 575"
-                    />
-                  </div>
-
-                  <div className="md:col-span-2 space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia Placa Solar</label>
-                    <input
-                      type="text"
-                      value={standalonePanelWarranty}
-                      onChange={(e) => setStandalonePanelWarranty(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      placeholder="Ex: 10 anos produto / 25 anos eficiência"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Unitário Placa (R$)</label>
-                    <input
-                      type="text"
-                      value={formattedStandalonePanelPrice}
-                      onChange={(e) =>
-                        handleCurrencyInput(e.target.value, setStandalonePanelPrice, setFormattedStandalonePanelPrice)
-                      }
-                      className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
-                      placeholder="R$ 0,00"
-                    />
-                  </div>
-                </>
-              )}
-
-              {includeStandaloneInverter && (
-                <>
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Inversor — Marca</label>
-                    <select
-                      value={standaloneInverterBrand}
-                      onChange={(e) => setStandaloneInverterBrand(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                    >
-                      {inversoresPadrao.map((i) => (
-                        <option key={i} value={i}>
-                          {i}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Qtd Inversor / Micro</label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={standaloneInverterQty}
-                      onChange={(e) => setStandaloneInverterQty(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                    />
-                  </div>
-
-                  {standaloneInverterBrand === 'Outro' && (
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Marca Manual do Inversor</label>
-                      <input
-                        type="text"
-                        value={standaloneManualInverter}
-                        onChange={(e) => setStandaloneManualInverter(e.target.value)}
-                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                        placeholder="Ex: Microinversor Hoymiles / APsystems"
-                      />
-                    </div>
-                  )}
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Potência Inversor (kW)</label>
-                    <input
-                      type="text"
-                      value={standaloneInverterPower}
-                      onChange={(e) => setStandaloneInverterPower(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      placeholder="Ex: 5"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia Inversor</label>
-                    <input
-                      type="text"
-                      value={standaloneInverterWarranty}
-                      onChange={(e) => setStandaloneInverterWarranty(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      placeholder="Ex: 10 anos"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Unitário Inversor (R$)</label>
-                    <input
-                      type="text"
-                      value={formattedStandaloneInverterPrice}
-                      onChange={(e) =>
-                        handleCurrencyInput(
-                          e.target.value,
-                          setStandaloneInverterPrice,
-                          setFormattedStandaloneInverterPrice
-                        )
-                      }
-                      className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
-                      placeholder="R$ 0,00"
-                    />
-                  </div>
-                </>
-              )}
-
-              {includeStandaloneStructure && (
-                <>
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Estrutura de Fixação</label>
-                    <select
-                      value={standaloneStructure}
-                      onChange={(e) => setStandaloneStructure(e.target.value as StandaloneStructureType)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                    >
-                      {estruturasAvulso.map((est) => (
-                        <option key={est} value={est}>
-                          {est}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia Estrutura</label>
-                    <input
-                      type="text"
-                      value={standaloneStructureWarranty}
-                      onChange={(e) => setStandaloneStructureWarranty(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      placeholder="Ex: 35 anos"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Detalhe da Estrutura (Opcional)</label>
-                    <input
-                      type="text"
-                      value={standaloneStructureNotes}
-                      onChange={(e) => setStandaloneStructureNotes(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      placeholder="Ex: Perfil alumínio / trilho duplo"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Estrutura (R$)</label>
-                    <input
-                      type="text"
-                      value={formattedStandaloneStructurePrice}
-                      onChange={(e) =>
-                        handleCurrencyInput(
-                          e.target.value,
-                          setStandaloneStructurePrice,
-                          setFormattedStandaloneStructurePrice
-                        )
-                      }
-                      className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
-                      placeholder="R$ 0,00"
-                    />
-                  </div>
-                </>
-              )}
-
-              {includeStandaloneCabling && (
-                <>
-                  <div className="md:col-span-2 space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cabeamento Solar</label>
-                    <input
-                      type="text"
-                      value={standaloneCabling}
-                      onChange={(e) => setStandaloneCabling(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      placeholder="Ex: Cabo solar 6mm² (100m vermelho + 100m preto)"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Vida Útil Cabeamento</label>
-                    <input
-                      type="text"
-                      value={standaloneCablingLifespan}
-                      onChange={(e) => setStandaloneCablingLifespan(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      placeholder="Vida útil de pelo menos 35 anos"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Cabeamento (R$)</label>
-                    <input
-                      type="text"
-                      value={formattedStandaloneCablingPrice}
-                      onChange={(e) =>
-                        handleCurrencyInput(
-                          e.target.value,
-                          setStandaloneCablingPrice,
-                          setFormattedStandaloneCablingPrice
-                        )
-                      }
-                      className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
-                      placeholder="R$ 0,00"
-                    />
-                  </div>
-                </>
-              )}
-
-              {includeStringBoxCC && (
-                <>
-                  <div className="md:col-span-2 space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">String Box CC</label>
-                    <input
-                      type="text"
-                      value={stringBoxCCSpec}
-                      onChange={(e) => setStringBoxCCSpec(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      placeholder="Ex: String Box CC 1000V 2 entradas"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Qtd CC</label>
-                      <input
-                        type="number"
-                        min={1}
-                        value={stringBoxCCQty}
-                        onChange={(e) => setStringBoxCCQty(Math.max(1, Number(e.target.value) || 1))}
-                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia CC</label>
-                      <input
-                        type="text"
-                        value={stringBoxCCWarranty}
-                        onChange={(e) => setStringBoxCCWarranty(e.target.value)}
-                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Unitário String Box CC (R$)</label>
-                    <input
-                      type="text"
-                      value={formattedStringBoxCCPrice}
-                      onChange={(e) =>
-                        handleCurrencyInput(e.target.value, setStringBoxCCPrice, setFormattedStringBoxCCPrice)
-                      }
-                      className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
-                      placeholder="R$ 0,00"
-                    />
-                  </div>
-                </>
-              )}
-
-              {includeStringBoxCA && (
-                <>
-                  <div className="md:col-span-2 space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">String Box CA</label>
-                    <input
-                      type="text"
-                      value={stringBoxCASpec}
-                      onChange={(e) => setStringBoxCASpec(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      placeholder="Ex: String Box CA DPS + Disjuntor 32A"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Qtd CA</label>
-                      <input
-                        type="number"
-                        min={1}
-                        value={stringBoxCAQty}
-                        onChange={(e) => setStringBoxCAQty(Math.max(1, Number(e.target.value) || 1))}
-                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia CA</label>
-                      <input
-                        type="text"
-                        value={stringBoxCAWarranty}
-                        onChange={(e) => setStringBoxCAWarranty(e.target.value)}
-                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Unitário String Box CA (R$)</label>
-                    <input
-                      type="text"
-                      value={formattedStringBoxCAPrice}
-                      onChange={(e) =>
-                        handleCurrencyInput(e.target.value, setStringBoxCAPrice, setFormattedStringBoxCAPrice)
-                      }
-                      className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
-                      placeholder="R$ 0,00"
-                    />
-                  </div>
-                </>
-              )}
-
-              {includeStandaloneLabor && (
-                <>
-                  <div className="md:col-span-2 space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Mão de Obra — Descrição</label>
-                    <input
-                      type="text"
-                      value={standaloneLaborDesc}
-                      onChange={(e) => setStandaloneLaborDesc(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      placeholder="Ex: Instalação, montagem e comissionamento"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia Mão de Obra</label>
-                    <input
-                      type="text"
-                      value={standaloneLaborWarranty}
-                      onChange={(e) => setStandaloneLaborWarranty(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      placeholder="Ex: 12 meses"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Mão de Obra (R$)</label>
-                    <input
-                      type="text"
-                      value={formattedStandaloneLaborPrice}
-                      onChange={(e) =>
-                        handleCurrencyInput(
-                          e.target.value,
-                          setStandaloneLaborPrice,
-                          setFormattedStandaloneLaborPrice
-                        )
-                      }
-                      className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
-                      placeholder="R$ 0,00"
-                    />
-                  </div>
-                </>
-              )}
-
-              {includeStandaloneFreight && (
-                <>
-                  <div className="md:col-span-2 space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Frete — Descrição</label>
-                    <input
-                      type="text"
-                      value={standaloneFreightDesc}
-                      onChange={(e) => setStandaloneFreightDesc(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                      placeholder="Ex: Frete até a obra / transportadora"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor do Frete (R$)</label>
-                    <input
-                      type="text"
-                      value={formattedStandaloneFreightPrice}
-                      onChange={(e) =>
-                        handleCurrencyInput(
-                          e.target.value,
-                          setStandaloneFreightPrice,
-                          setFormattedStandaloneFreightPrice
-                        )
-                      }
-                      className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
-                      placeholder="R$ 0,00"
-                    />
-                  </div>
-                </>
-              )}
-
-              <div className="md:col-span-2 lg:col-span-3 space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Observações no PDF (Opcional)</label>
-                <input
-                  type="text"
-                  value={standaloneNotes}
-                  onChange={(e) => setStandaloneNotes(e.target.value)}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                  placeholder="Ex: Retirada no depósito ou entrega combinada"
-                />
-              </div>
-
-              <div className="md:col-span-2 lg:col-span-3 space-y-1">
-                <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">
-                  Valor Total à Vista (Orçamento Avulso){' '}
-                  {autoSumStandalone ? '— Soma automática dos itens' : '— Manual'}
-                </label>
-                <input
-                  type="text"
-                  readOnly={autoSumStandalone}
-                  value={autoSumStandalone ? formatCurrency(standaloneItemsSum) : formattedStandaloneCashValue}
-                  onChange={(e) =>
-                    handleCurrencyInput(e.target.value, setStandaloneCashValue, setFormattedStandaloneCashValue)
-                  }
-                  className={`w-full p-5 bg-orange-50 border-2 border-orange-100 rounded-2xl text-2xl font-black text-orange-600 outline-none focus:border-orange-500 ${
-                    autoSumStandalone ? 'opacity-90 cursor-not-allowed' : ''
-                  }`}
-                  placeholder="R$ 0,00"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cartão de Crédito (Parcelas)</label>
-                <select
-                  value={cardInstallments}
-                  onChange={(e) => setCardInstallments(Number(e.target.value))}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                >
-                  <option value={1}>À vista / 1x</option>
-                  {[2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
-                    <option key={n} value={n}>
-                      {n}x no cartão
-                    </option>
+                      {chip.active ? '✓ ' : '+ '}
+                      {chip.label}
+                    </button>
                   ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Acréscimo / Encargos Estimados (%)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min={0}
-                  value={cardFeePercent}
-                  onChange={(e) => setCardFeePercent(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Simulação Cartão</label>
-                <div className="w-full p-4 bg-slate-900 text-white rounded-2xl font-black text-sm flex items-center justify-between">
-                  <span>{cardInstallments > 1 ? `${cardInstallments}x` : 'À vista'}</span>
-                  <span>
-                    {cardInstallments > 1
-                      ? `${formatCurrency(cardInstallmentValue)}/mês`
-                      : formatCurrency(totalInvest)}
-                  </span>
                 </div>
               </div>
-            </div>
-          </div>
-        ) : isPump ? (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Placa — Marca</label>
-                <select
-                  value={pumpPanelBrand}
-                  onChange={(e) => setPumpPanelBrand(e.target.value)}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                >
-                  {paineisPadrao.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              </div>
 
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Placa — Potência (Wp)</label>
-                <input
-                  type="text"
-                  value={pumpPanelPower}
-                  onChange={(e) => setPumpPanelPower(e.target.value)}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                  placeholder="Ex: 575"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Bomba — Marca</label>
-                <input
-                  type="text"
-                  value={pumpBrand}
-                  onChange={(e) => setPumpBrand(e.target.value)}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                  placeholder="Ex: Fortlev"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Bomba — Potência</label>
-                <input
-                  type="text"
-                  value={pumpPower}
-                  onChange={(e) => setPumpPower(e.target.value)}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                  placeholder="Ex: 750 W ou 1 CV"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Altura Manométrica (m)</label>
-                <input
-                  type="text"
-                  value={pumpHeadMeters}
-                  onChange={(e) => setPumpHeadMeters(e.target.value)}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                  placeholder="Ex: 45"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Água por Dia (L/dia)</label>
-                <input
-                  type="text"
-                  value={dailyWaterLiters}
-                  onChange={(e) => setDailyWaterLiters(e.target.value)}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                  placeholder="Ex: 10000"
-                />
-              </div>
-
-              <div className="md:col-span-2 lg:col-span-3 space-y-1">
-                <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">
-                  Valor Total à Vista (Kit + Instalação dos Equipamentos)
-                </label>
-                <input
-                  type="text"
-                  value={formattedPumpCashValue}
-                  onChange={(e) => handleCurrencyInput(e.target.value, setPumpCashValue, setFormattedPumpCashValue)}
-                  className="w-full p-5 bg-orange-50 border-2 border-orange-100 rounded-2xl text-2xl font-black text-orange-600 outline-none focus:border-orange-500"
-                  placeholder="R$ 0,00"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cartão de Crédito (Parcelas)</label>
-                <select
-                  value={cardInstallments}
-                  onChange={(e) => setCardInstallments(Number(e.target.value))}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                >
-                  <option value={1}>À vista / 1x</option>
-                  {[2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
-                    <option key={n} value={n}>
-                      {n}x no cartão
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Acréscimo / Encargos Estimados (%)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min={0}
-                  value={cardFeePercent}
-                  onChange={(e) => setCardFeePercent(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                  placeholder="Ex: 0 ou 12.5"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Simulação Cartão</label>
-                <div className="w-full p-4 bg-slate-900 text-white rounded-2xl font-black text-sm flex items-center justify-between">
-                  <span>{cardInstallments > 1 ? `${cardInstallments}x` : 'À vista'}</span>
-                  <span>
-                    {cardInstallments > 1
-                      ? `${formatCurrency(cardInstallmentValue)}/mês`
-                      : formatCurrency(totalInvest)}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-amber-950 space-y-1">
-              <p className="font-black uppercase text-[11px]">Escopo do orçamento e medição em campo</p>
-              <p>
-                <strong>Incluso:</strong> kit de equipamentos + instalação dos equipamentos.{' '}
-                <strong>Não incluso:</strong> canos, conexões e cabos elétricos, pois cada propriedade exige distâncias
-                diferentes e dependem de medição no local.
-              </p>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              <div className="lg:col-span-2 bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
-                  <div className="flex items-center gap-2">
-                    <Zap className="text-orange-600" size={18} />
-                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Unidade Geradora (UG)</span>
-                  </div>
-
-                  <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-xl">
-                    <span className="text-[8px] font-black text-slate-400 uppercase ml-2 mr-1">Simultaneidade:</span>
-                    {[0.3, 0.5, 0.7].map((val) => (
-                      <button
-                        key={val}
-                        onClick={() => setSimultaneity(val)}
-                        className={`px-3 py-1.5 rounded-lg text-[9px] font-black transition-all ${
-                          simultaneity === val ? 'bg-orange-600 text-white shadow-md' : 'text-slate-400 hover:text-orange-600'
-                        }`}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {includeStandalonePanel && (
+                  <>
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Placa Solar — Marca</label>
+                      <select
+                        value={standalonePanelBrand}
+                        onChange={(e) => setStandalonePanelBrand(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
                       >
-                        {val * 100}%
-                      </button>
-                    ))}
-                  </div>
+                        {paineisPadrao.map((p) => (
+                          <option key={p} value={p}>
+                            {p}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
+                    {standalonePanelBrand === 'Outro' && (
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Marca Manual da Placa</label>
+                        <input
+                          type="text"
+                          value={standaloneManualPanel}
+                          onChange={(e) => setStandaloneManualPanel(e.target.value)}
+                          className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                          placeholder="Ex: Tier 1 N-Type"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Quantidade de Placas</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={standalonePanelQty}
+                        onChange={(e) => setStandalonePanelQty(Math.max(1, Number(e.target.value) || 1))}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Potência da Placa (Wp)</label>
+                      <input
+                        type="text"
+                        value={standalonePanelPower}
+                        onChange={(e) => setStandalonePanelPower(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        placeholder="Ex: 575"
+                      />
+                    </div>
+
+                    <div className="md:col-span-2 space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia Placa Solar</label>
+                      <input
+                        type="text"
+                        value={standalonePanelWarranty}
+                        onChange={(e) => setStandalonePanelWarranty(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        placeholder="Ex: 10 anos produto / 25 anos eficiência"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Unitário Placa (R$)</label>
+                      <input
+                        type="text"
+                        value={formattedStandalonePanelPrice}
+                        onChange={(e) =>
+                          handleCurrencyInput(e.target.value, setStandalonePanelPrice, setFormattedStandalonePanelPrice)
+                        }
+                        className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                        placeholder="R$ 0,00"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {includeStandaloneInverter && (
+                  <>
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Inversor — Marca</label>
+                      <select
+                        value={standaloneInverterBrand}
+                        onChange={(e) => setStandaloneInverterBrand(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                      >
+                        {inversoresPadrao.map((i) => (
+                          <option key={i} value={i}>
+                            {i}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Qtd Inversor / Micro</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={standaloneInverterQty}
+                        onChange={(e) => setStandaloneInverterQty(Math.max(1, Number(e.target.value) || 1))}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                      />
+                    </div>
+
+                    {standaloneInverterBrand === 'Outro' && (
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Marca Manual do Inversor</label>
+                        <input
+                          type="text"
+                          value={standaloneManualInverter}
+                          onChange={(e) => setStandaloneManualInverter(e.target.value)}
+                          className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                          placeholder="Ex: Microinversor Hoymiles / APsystems"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Potência Inversor (kW)</label>
+                      <input
+                        type="text"
+                        value={standaloneInverterPower}
+                        onChange={(e) => setStandaloneInverterPower(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        placeholder="Ex: 5"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia Inversor</label>
+                      <input
+                        type="text"
+                        value={standaloneInverterWarranty}
+                        onChange={(e) => setStandaloneInverterWarranty(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        placeholder="Ex: 10 anos"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Unitário Inversor (R$)</label>
+                      <input
+                        type="text"
+                        value={formattedStandaloneInverterPrice}
+                        onChange={(e) =>
+                          handleCurrencyInput(
+                            e.target.value,
+                            setStandaloneInverterPrice,
+                            setFormattedStandaloneInverterPrice
+                          )
+                        }
+                        className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                        placeholder="R$ 0,00"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {includeStandaloneStructure && (
+                  <>
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Estrutura de Fixação</label>
+                      <select
+                        value={standaloneStructure}
+                        onChange={(e) => setStandaloneStructure(e.target.value as StandaloneStructureType)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                      >
+                        {estruturasAvulso.map((est) => (
+                          <option key={est} value={est}>
+                            {est}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia Estrutura</label>
+                      <input
+                        type="text"
+                        value={standaloneStructureWarranty}
+                        onChange={(e) => setStandaloneStructureWarranty(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        placeholder="Ex: 35 anos"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Detalhe da Estrutura (Opcional)</label>
+                      <input
+                        type="text"
+                        value={standaloneStructureNotes}
+                        onChange={(e) => setStandaloneStructureNotes(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        placeholder="Ex: Perfil alumínio / trilho duplo"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Estrutura (R$)</label>
+                      <input
+                        type="text"
+                        value={formattedStandaloneStructurePrice}
+                        onChange={(e) =>
+                          handleCurrencyInput(
+                            e.target.value,
+                            setStandaloneStructurePrice,
+                            setFormattedStandaloneStructurePrice
+                          )
+                        }
+                        className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                        placeholder="R$ 0,00"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {includeStandaloneCabling && (
+                  <>
+                    <div className="md:col-span-2 space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cabeamento Solar</label>
+                      <input
+                        type="text"
+                        value={standaloneCabling}
+                        onChange={(e) => setStandaloneCabling(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        placeholder="Ex: Cabo solar 6mm² (100m vermelho + 100m preto)"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Vida Útil Cabeamento</label>
+                      <input
+                        type="text"
+                        value={standaloneCablingLifespan}
+                        onChange={(e) => setStandaloneCablingLifespan(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        placeholder="Vida útil de pelo menos 35 anos"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Cabeamento (R$)</label>
+                      <input
+                        type="text"
+                        value={formattedStandaloneCablingPrice}
+                        onChange={(e) =>
+                          handleCurrencyInput(
+                            e.target.value,
+                            setStandaloneCablingPrice,
+                            setFormattedStandaloneCablingPrice
+                          )
+                        }
+                        className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                        placeholder="R$ 0,00"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {includeStringBoxCC && (
+                  <>
+                    <div className="md:col-span-2 space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">String Box CC</label>
+                      <input
+                        type="text"
+                        value={stringBoxCCSpec}
+                        onChange={(e) => setStringBoxCCSpec(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        placeholder="Ex: String Box CC 1000V 2 entradas"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Qtd CC</label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={stringBoxCCQty}
+                          onChange={(e) => setStringBoxCCQty(Math.max(1, Number(e.target.value) || 1))}
+                          className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia CC</label>
+                        <input
+                          type="text"
+                          value={stringBoxCCWarranty}
+                          onChange={(e) => setStringBoxCCWarranty(e.target.value)}
+                          className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Unitário String Box CC (R$)</label>
+                      <input
+                        type="text"
+                        value={formattedStringBoxCCPrice}
+                        onChange={(e) =>
+                          handleCurrencyInput(e.target.value, setStringBoxCCPrice, setFormattedStringBoxCCPrice)
+                        }
+                        className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                        placeholder="R$ 0,00"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {includeStringBoxCA && (
+                  <>
+                    <div className="md:col-span-2 space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">String Box CA</label>
+                      <input
+                        type="text"
+                        value={stringBoxCASpec}
+                        onChange={(e) => setStringBoxCASpec(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        placeholder="Ex: String Box CA DPS + Disjuntor 32A"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Qtd CA</label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={stringBoxCAQty}
+                          onChange={(e) => setStringBoxCAQty(Math.max(1, Number(e.target.value) || 1))}
+                          className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia CA</label>
+                        <input
+                          type="text"
+                          value={stringBoxCAWarranty}
+                          onChange={(e) => setStringBoxCAWarranty(e.target.value)}
+                          className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Unitário String Box CA (R$)</label>
+                      <input
+                        type="text"
+                        value={formattedStringBoxCAPrice}
+                        onChange={(e) =>
+                          handleCurrencyInput(e.target.value, setStringBoxCAPrice, setFormattedStringBoxCAPrice)
+                        }
+                        className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                        placeholder="R$ 0,00"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {includeStandaloneLabor && (
+                  <>
+                    <div className="md:col-span-2 space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Mão de Obra — Descrição</label>
+                      <input
+                        type="text"
+                        value={standaloneLaborDesc}
+                        onChange={(e) => setStandaloneLaborDesc(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        placeholder="Ex: Instalação, montagem e comissionamento"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Garantia Mão de Obra</label>
+                      <input
+                        type="text"
+                        value={standaloneLaborWarranty}
+                        onChange={(e) => setStandaloneLaborWarranty(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        placeholder="Ex: 12 meses"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor Mão de Obra (R$)</label>
+                      <input
+                        type="text"
+                        value={formattedStandaloneLaborPrice}
+                        onChange={(e) =>
+                          handleCurrencyInput(
+                            e.target.value,
+                            setStandaloneLaborPrice,
+                            setFormattedStandaloneLaborPrice
+                          )
+                        }
+                        className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                        placeholder="R$ 0,00"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {includeStandaloneFreight && (
+                  <>
+                    <div className="md:col-span-2 space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Frete — Descrição</label>
+                      <input
+                        type="text"
+                        value={standaloneFreightDesc}
+                        onChange={(e) => setStandaloneFreightDesc(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                        placeholder="Ex: Frete até a obra / transportadora"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">Valor do Frete (R$)</label>
+                      <input
+                        type="text"
+                        value={formattedStandaloneFreightPrice}
+                        onChange={(e) =>
+                          handleCurrencyInput(
+                            e.target.value,
+                            setStandaloneFreightPrice,
+                            setFormattedStandaloneFreightPrice
+                          )
+                        }
+                        className="w-full p-4 bg-orange-50/60 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                        placeholder="R$ 0,00"
+                      />
+                    </div>
+                  </>
+                )}
+
+                <div className="md:col-span-2 lg:col-span-3 space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Observações no PDF (Opcional)</label>
+                  <input
+                    type="text"
+                    value={standaloneNotes}
+                    onChange={(e) => setStandaloneNotes(e.target.value)}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                    placeholder="Ex: Retirada no depósito ou entrega combinada"
+                  />
+                </div>
+
+                <div className="md:col-span-2 lg:col-span-3 space-y-1">
+                  <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">
+                    Valor Total à Vista (Orçamento Avulso){' '}
+                    {autoSumStandalone ? '— Soma automática dos itens' : '— Manual'}
+                  </label>
+                  <input
+                    type="text"
+                    readOnly={autoSumStandalone}
+                    value={autoSumStandalone ? formatCurrency(standaloneItemsSum) : formattedStandaloneCashValue}
+                    onChange={(e) =>
+                      handleCurrencyInput(e.target.value, setStandaloneCashValue, setFormattedStandaloneCashValue)
+                    }
+                    className={`w-full p-5 bg-orange-50 border-2 border-orange-100 rounded-2xl text-2xl font-black text-orange-600 outline-none focus:border-orange-500 ${
+                      autoSumStandalone ? 'opacity-90 cursor-not-allowed' : ''
+                    }`}
+                    placeholder="R$ 0,00"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cartão de Crédito (Parcelas)</label>
                   <select
-                    value={consumptionType}
-                    onChange={(e) => setConsumptionType(e.target.value as any)}
-                    className="bg-slate-100 px-4 py-2 rounded-xl text-[10px] font-black uppercase outline-none"
+                    value={cardInstallments}
+                    onChange={(e) => setCardInstallments(Number(e.target.value))}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
                   >
-                    <option value="media">Média Mensal</option>
-                    <option value="individual">Consumo 12 Meses</option>
+                    <option value={1}>À vista / 1x</option>
+                    {[2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
+                      <option key={n} value={n}>
+                        {n}x no cartão
+                      </option>
+                    ))}
                   </select>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 mb-1 block">Conta Contrato / UC</label>
-                    <input
-                      type="text"
-                      value={ugContract}
-                      onChange={(e) => setUgContract(e.target.value)}
-                      className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none font-bold"
-                    />
-                  </div>
-
-                  {consumptionType === 'media' ? (
-                    <div>
-                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 mb-1 block">Média de Consumo (kWh)</label>
-                      <input
-                        type="number"
-                        value={avgConsumption}
-                        onChange={(e) => setAvgConsumption(e.target.value)}
-                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none font-black text-orange-600 text-xl"
-                        placeholder="0"
-                      />
-                    </div>
-                  ) : (
-                    <div className="md:col-span-2 grid grid-cols-4 md:grid-cols-6 gap-3 pt-2">
-                      {monthlyConsumptions.map((val, i) => (
-                        <div key={i}>
-                          <label className="text-[8px] font-black text-slate-300 uppercase block text-center mb-1">Mês {i + 1}</label>
-                          <input
-                            type="number"
-                            value={val}
-                            onChange={(e) => {
-                              const newVals = [...monthlyConsumptions];
-                              newVals[i] = e.target.value;
-                              setMonthlyConsumptions(newVals);
-                            }}
-                            className="w-full p-2 bg-slate-50 border border-slate-100 rounded-lg text-center font-bold text-xs outline-none"
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Acréscimo / Encargos Estimados (%)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min={0}
+                    value={cardFeePercent}
+                    onChange={(e) => setCardFeePercent(Math.max(0, Number(e.target.value) || 0))}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  />
                 </div>
 
-                <div className="mt-10 pt-8 border-t border-slate-100">
-                  <div className="flex justify-between items-center mb-6">
-                    <div className="flex items-center gap-2">
-                      <Layers className="text-orange-600" size={16} />
-                      <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Unidades de Rateio</span>
-                    </div>
-                    <button
-                      onClick={() =>
-                        setCompensationUnits([
-                          ...compensationUnits,
-                          { id: Math.random().toString(), contractNumber: '', consumption: '' },
-                        ])
-                      }
-                      className="text-[10px] font-black text-orange-600 flex items-center gap-1 hover:underline"
-                    >
-                      <Plus size={14} /> ADICIONAR UNIDADE
-                    </button>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Simulação Cartão</label>
+                  <div className="w-full p-4 bg-slate-900 text-white rounded-2xl font-black text-sm flex items-center justify-between">
+                    <span>{cardInstallments > 1 ? `${cardInstallments}x` : 'À vista'}</span>
+                    <span>
+                      {cardInstallments > 1
+                        ? `${formatCurrency(cardInstallmentValue)}/mês`
+                        : formatCurrency(totalInvest)}
+                    </span>
                   </div>
-
-                  <div className="space-y-4">
-                    {compensationUnits.map((unit) => (
-                      <div key={unit.id} className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end bg-slate-50 p-4 rounded-2xl">
-                        <div className="md:col-span-2">
-                          <label className="text-[8px] font-black text-slate-400 uppercase block mb-1">Conta Contrato</label>
-                          <input
-                            type="text"
-                            value={unit.contractNumber}
-                            onChange={(e) =>
-                              setCompensationUnits((prev) =>
-                                prev.map((u) => (u.id === unit.id ? { ...u, contractNumber: e.target.value } : u))
-                              )
-                            }
-                            className="w-full p-2 rounded-lg border-none shadow-sm text-sm"
-                          />
-                        </div>
-                        <div className="md:col-span-2">
-                          <label className="text-[8px] font-black text-slate-400 uppercase block mb-1">Consumo (kWh)</label>
-                          <input
-                            type="number"
-                            value={unit.consumption}
-                            onChange={(e) =>
-                              setCompensationUnits((prev) =>
-                                prev.map((u) => (u.id === unit.id ? { ...u, consumption: e.target.value } : u))
-                              )
-                            }
-                            className="w-full p-2 rounded-lg border-none shadow-sm text-sm"
-                          />
-                        </div>
-                        <button
-                          onClick={() => setCompensationUnits((prev) => prev.filter((u) => u.id !== unit.id))}
-                          className="bg-red-50 text-red-500 p-2 rounded-lg flex justify-center hover:bg-red-500 hover:text-white transition-colors"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
+                </div>
+              </div>
+            </div>
+          ) : isPump ? (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Placa — Marca</label>
+                  <select
+                    value={pumpPanelBrand}
+                    onChange={(e) => setPumpPanelBrand(e.target.value)}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  >
+                    {paineisPadrao.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
                     ))}
-                    {compensationUnits.length === 0 && (
-                      <div className="text-center py-6 border-2 border-dashed border-slate-100 rounded-2xl">
-                        <p className="text-xs text-slate-300 font-medium italic">Nenhuma unidade de rateio vinculada</p>
-                      </div>
-                    )}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Placa — Potência (Wp)</label>
+                  <input
+                    type="text"
+                    value={pumpPanelPower}
+                    onChange={(e) => setPumpPanelPower(e.target.value)}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                    placeholder="Ex: 575"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Bomba — Marca</label>
+                  <input
+                    type="text"
+                    value={pumpBrand}
+                    onChange={(e) => setPumpBrand(e.target.value)}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                    placeholder="Ex: Fortlev"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Bomba — Potência</label>
+                  <input
+                    type="text"
+                    value={pumpPower}
+                    onChange={(e) => setPumpPower(e.target.value)}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                    placeholder="Ex: 750 W ou 1 CV"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Altura Manométrica (m)</label>
+                  <input
+                    type="text"
+                    value={pumpHeadMeters}
+                    onChange={(e) => setPumpHeadMeters(e.target.value)}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                    placeholder="Ex: 45"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Água por Dia (L/dia)</label>
+                  <input
+                    type="text"
+                    value={dailyWaterLiters}
+                    onChange={(e) => setDailyWaterLiters(e.target.value)}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                    placeholder="Ex: 10000"
+                  />
+                </div>
+
+                <div className="md:col-span-2 lg:col-span-3 space-y-1">
+                  <label className="text-[10px] font-bold text-orange-600 uppercase ml-2">
+                    Valor Total à Vista (Kit + Instalação dos Equipamentos)
+                  </label>
+                  <input
+                    type="text"
+                    value={formattedPumpCashValue}
+                    onChange={(e) => handleCurrencyInput(e.target.value, setPumpCashValue, setFormattedPumpCashValue)}
+                    className="w-full p-5 bg-orange-50 border-2 border-orange-100 rounded-2xl text-2xl font-black text-orange-600 outline-none focus:border-orange-500"
+                    placeholder="R$ 0,00"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cartão de Crédito (Parcelas)</label>
+                  <select
+                    value={cardInstallments}
+                    onChange={(e) => setCardInstallments(Number(e.target.value))}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  >
+                    <option value={1}>À vista / 1x</option>
+                    {[2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
+                      <option key={n} value={n}>
+                        {n}x no cartão
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Acréscimo / Encargos Estimados (%)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min={0}
+                    value={cardFeePercent}
+                    onChange={(e) => setCardFeePercent(Math.max(0, Number(e.target.value) || 0))}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                    placeholder="Ex: 0 ou 12.5"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Simulação Cartão</label>
+                  <div className="w-full p-4 bg-slate-900 text-white rounded-2xl font-black text-sm flex items-center justify-between">
+                    <span>{cardInstallments > 1 ? `${cardInstallments}x` : 'À vista'}</span>
+                    <span>
+                      {cardInstallments > 1
+                        ? `${formatCurrency(cardInstallmentValue)}/mês`
+                        : formatCurrency(totalInvest)}
+                    </span>
                   </div>
                 </div>
               </div>
 
-              <div className="bg-slate-900 rounded-[2.5rem] p-8 text-white shadow-2xl relative overflow-hidden">
-                <Sun className="absolute -top-10 -right-10 text-orange-600 opacity-20" size={200} />
-                <div className="relative z-10">
-                  <span className="text-[10px] font-black text-orange-500 uppercase tracking-[0.3em]">Resumo Técnico</span>
-                  <h3 className="text-2xl font-black mt-2 mb-10 leading-none">
-                    Dimensionamento
-                    <br />
-                    Sugerido
-                  </h3>
-
-                  <div className="space-y-8">
-                    <div className="flex justify-between items-center">
-                      <span className="text-xs text-slate-400 font-bold">kWp Necessário</span>
-                      <span className="text-xl font-black text-orange-500">
-                        {calculatedQtdP ? ((calculatedQtdP * panelPower) / 1000).toFixed(2) : '0.00'} kWp
-                      </span>
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-amber-950 space-y-1">
+                <p className="font-black uppercase text-[11px]">Escopo do orçamento e medição em campo</p>
+                <p>
+                  <strong>Incluso:</strong> kit de equipamentos + instalação dos equipamentos.{' '}
+                  <strong>Não incluso:</strong> canos, conexões e cabos elétricos, pois cada propriedade exige distâncias
+                  diferentes e dependem de medição no local.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <div className="lg:col-span-2 bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
+                    <div className="flex items-center gap-2">
+                      <Zap className="text-orange-600" size={18} />
+                      <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Unidade Geradora (UG)</span>
                     </div>
 
-                    <div className="bg-slate-800/50 p-6 rounded-3xl border border-slate-700">
-                      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Painéis Sugeridos</p>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-5xl font-black">{calculatedQtdP || 0}</span>
-                        <span className="text-xs font-bold text-slate-400 uppercase">Módulos</span>
+                    <div className="flex items-center gap-2 bg-slate-50 p-1 rounded-xl">
+                      <span className="text-[8px] font-black text-slate-400 uppercase ml-2 mr-1">Simultaneidade:</span>
+                      {[0.3, 0.5, 0.7].map((val) => (
+                        <button
+                          key={val}
+                          onClick={() => setSimultaneity(val)}
+                          className={`px-3 py-1.5 rounded-lg text-[9px] font-black transition-all ${
+                            simultaneity === val ? 'bg-orange-600 text-white shadow-md' : 'text-slate-400 hover:text-orange-600'
+                          }`}
+                        >
+                          {val * 100}%
+                        </button>
+                      ))}
+                    </div>
+
+                    <select
+                      value={consumptionType}
+                      onChange={(e) => setConsumptionType(e.target.value as any)}
+                      className="bg-slate-100 px-4 py-2 rounded-xl text-[10px] font-black uppercase outline-none"
+                    >
+                      <option value="media">Média Mensal</option>
+                      <option value="individual">Consumo 12 Meses</option>
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 mb-1 block">Conta Contrato / UC</label>
+                      <input
+                        type="text"
+                        value={ugContract}
+                        onChange={(e) => setUgContract(e.target.value)}
+                        className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none font-bold"
+                      />
+                    </div>
+
+                    {consumptionType === 'media' ? (
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 mb-1 block">Média de Consumo (kWh)</label>
+                        <input
+                          type="number"
+                          value={avgConsumption}
+                          onChange={(e) => setAvgConsumption(e.target.value)}
+                          className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl outline-none font-black text-orange-600 text-xl"
+                          placeholder="0"
+                        />
                       </div>
-                      <p className="text-[10px] font-medium text-slate-400 mt-2 italic">
-                        Baseado em HSP {cityHsp} para {panelPower}Wp
-                      </p>
-                    </div>
-
-                    <div className="bg-orange-600 p-6 rounded-3xl">
-                      <p className="text-[10px] font-bold text-orange-200 uppercase tracking-widest mb-1 text-center">
-                        Produção Estimada
-                      </p>
-                      <p className="text-3xl font-black text-center">
-                        ~{' '}
-                        {calculatedQtdP ? ((calculatedQtdP * panelPower * cityHsp * 30 * 0.8) / 1000).toFixed(0) : '0'}{' '}
-                        <span className="text-sm">kWh/mês</span>
-                      </p>
-                    </div>
-
-                    {totalInvest > 0 && (
-                      <div className="bg-slate-800/80 p-6 rounded-3xl border border-slate-700">
-                        <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1 text-center">
-                          Payback Estimado
-                        </p>
-                        <p className="text-4xl font-black text-white text-center">
-                          {(() => {
-                            const tariff = 1.17;
-                            const totalMonthlyCons =
-                              consumptionType === 'media'
-                                ? parseFloat(avgConsumption || '0')
-                                : monthlyConsumptions.reduce((a, b) => Number(a) + Number(b), 0) / 12;
-                            const totalCompCons = compensationUnits.reduce(
-                              (acc, u) => acc + (parseFloat(u.consumption) || 0),
-                              0
-                            );
-                            const totalSystemCons = totalMonthlyCons + totalCompCons;
-
-                            const currentMonthlyBill = totalSystemCons * tariff;
-                            const injetadoUG =
-                              (consumptionType === 'media'
-                                ? parseFloat(avgConsumption || '0')
-                                : monthlyConsumptions.reduce((a, b) => Number(a) + Number(b), 0) / 12) *
-                              (1 - simultaneity);
-                            const fUG = Math.max(50, injetadoUG * 0.35);
-                            const fRateio = compensationUnits.reduce(
-                              (acc, u) => acc + Math.max(50, (parseFloat(u.consumption) || 0) * 0.35),
-                              0
-                            );
-
-                            const savings = currentMonthlyBill - (fUG + fRateio);
-                            return savings > 0 ? (totalInvest / savings / 12).toFixed(1) : '0';
-                          })()}{' '}
-                          <span className="text-sm text-slate-400 font-bold uppercase">Anos</span>
-                        </p>
+                    ) : (
+                      <div className="md:col-span-2 grid grid-cols-4 md:grid-cols-6 gap-3 pt-2">
+                        {monthlyConsumptions.map((val, i) => (
+                          <div key={i}>
+                            <label className="text-[8px] font-black text-slate-300 uppercase block text-center mb-1">Mês {i + 1}</label>
+                            <input
+                              type="number"
+                              value={val}
+                              onChange={(e) => {
+                                const newVals = [...monthlyConsumptions];
+                                newVals[i] = e.target.value;
+                                setMonthlyConsumptions(newVals);
+                              }}
+                              className="w-full p-2 bg-slate-50 border border-slate-100 rounded-lg text-center font-bold text-xs outline-none"
+                            />
+                          </div>
+                        ))}
                       </div>
                     )}
+                  </div>
 
-                    <div className="mt-8 pt-6 border-t border-slate-700">
-                      <div className="flex items-center justify-between mb-4">
-                        <div className="flex items-center gap-2">
-                          <Sparkles className="text-orange-400" size={16} />
-                          <span className="text-[10px] font-black uppercase text-slate-300 tracking-wider">Assistente IA</span>
-                        </div>
-                        <button
-                          onClick={handleAIAnalysis}
-                          disabled={isAnalyzing}
-                          className="bg-slate-800 hover:bg-slate-700 text-white p-2 rounded-xl transition-all active:scale-95 disabled:opacity-50"
-                          title="Analisar com IA"
-                        >
-                          <RefreshCcw size={14} className={isAnalyzing ? 'animate-spin' : ''} />
-                        </button>
+                  <div className="mt-10 pt-8 border-t border-slate-100">
+                    <div className="flex justify-between items-center mb-6">
+                      <div className="flex items-center gap-2">
+                        <Layers className="text-orange-600" size={16} />
+                        <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Unidades de Rateio</span>
                       </div>
+                      <button
+                        onClick={() =>
+                          setCompensationUnits([
+                            ...compensationUnits,
+                            { id: Math.random().toString(), contractNumber: '', consumption: '' },
+                          ])
+                        }
+                        className="text-[10px] font-black text-orange-600 flex items-center gap-1 hover:underline"
+                      >
+                        <Plus size={14} /> ADICIONAR UNIDADE
+                      </button>
+                    </div>
 
-                      {aiAnalysis ? (
-                        <div className="bg-slate-800/80 p-4 rounded-2xl text-[10px] leading-relaxed text-slate-300 font-medium italic animate-in fade-in zoom-in duration-300">
-                          {aiAnalysis}
+                    <div className="space-y-4">
+                      {compensationUnits.map((unit) => (
+                        <div key={unit.id} className="grid grid-cols-1 md:grid-cols-5 gap-4 items-end bg-slate-50 p-4 rounded-2xl">
+                          <div className="md:col-span-2">
+                            <label className="text-[8px] font-black text-slate-400 uppercase block mb-1">Conta Contrato</label>
+                            <input
+                              type="text"
+                              value={unit.contractNumber}
+                              onChange={(e) =>
+                                setCompensationUnits((prev) =>
+                                  prev.map((u) => (u.id === unit.id ? { ...u, contractNumber: e.target.value } : u))
+                                )
+                              }
+                              className="w-full p-2 rounded-lg border-none shadow-sm text-sm"
+                            />
+                          </div>
+                          <div className="md:col-span-2">
+                            <label className="text-[8px] font-black text-slate-400 uppercase block mb-1">Consumo (kWh)</label>
+                            <input
+                              type="number"
+                              value={unit.consumption}
+                              onChange={(e) =>
+                                setCompensationUnits((prev) =>
+                                  prev.map((u) => (u.id === unit.id ? { ...u, consumption: e.target.value } : u))
+                                )
+                              }
+                              className="w-full p-2 rounded-lg border-none shadow-sm text-sm"
+                            />
+                          </div>
+                          <button
+                            onClick={() => setCompensationUnits((prev) => prev.filter((u) => u.id !== unit.id))}
+                            className="bg-red-50 text-red-500 p-2 rounded-lg flex justify-center hover:bg-red-500 hover:text-white transition-colors"
+                          >
+                            <Trash2 size={16} />
+                          </button>
                         </div>
-                      ) : (
-                        <p className="text-[9px] text-slate-500 italic text-center">
-                          Clique em analisar para obter recomendações técnicas inteligentes.
-                        </p>
+                      ))}
+                      {compensationUnits.length === 0 && (
+                        <div className="text-center py-6 border-2 border-dashed border-slate-100 rounded-2xl">
+                          <p className="text-xs text-slate-300 font-medium italic">Nenhuma unidade de rateio vinculada</p>
+                        </div>
                       )}
                     </div>
                   </div>
                 </div>
-              </div>
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cidade Base (HSP)</label>
-                <select
-                  value={cityHsp}
-                  onChange={(e) => setCityHsp(Number(e.target.value))}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                >
-                  {hspCapitais.map((c) => (
-                    <option key={c.capital} value={c.hsp}>
-                      {c.capital} ({c.hsp})
-                    </option>
-                  ))}
-                </select>
-              </div>
+                <div className="bg-slate-900 rounded-[2.5rem] p-8 text-white shadow-2xl relative overflow-hidden">
+                  <Sun className="absolute -top-10 -right-10 text-orange-600 opacity-20" size={200} />
+                  <div className="relative z-10">
+                    <span className="text-[10px] font-black text-orange-500 uppercase tracking-[0.3em]">Resumo Técnico</span>
+                    <h3 className="text-2xl font-black mt-2 mb-10 leading-none">
+                      Dimensionamento
+                      <br />
+                      Sugerido
+                    </h3>
 
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Marca Inversor</label>
-                <select
-                  value={inverterBrand}
-                  onChange={(e) => setInverterBrand(e.target.value)}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                >
-                  {inversoresPadrao.map((i) => (
-                    <option key={i} value={i}>
-                      {i}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                    <div className="space-y-8">
+                      <div className="flex justify-between items-center">
+                        <span className="text-xs text-slate-400 font-bold">kWp Necessário</span>
+                        <span className="text-xl font-black text-orange-500">
+                          {calculatedQtdP ? ((calculatedQtdP * panelPower) / 1000).toFixed(2) : '0.00'} kWp
+                        </span>
+                      </div>
 
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Potência Inversor (kW)</label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={inverterPower}
-                  onChange={(e) => setInverterPower(e.target.value)}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                  placeholder="Ex: 5"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Marca Painel</label>
-                <select
-                  value={panelBrand}
-                  onChange={(e) => setPanelBrand(e.target.value)}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                >
-                  {paineisPadrao.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Potência Painel (W)</label>
-                <input
-                  type="number"
-                  value={panelPower}
-                  onChange={(e) => setPanelPower(Number(e.target.value))}
-                  className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
-                />
-              </div>
-            </div>
-
-            {inverterGallery.length > 0 && (
-              <div className="mt-6 p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
-                    Foto do Inversor no PDF (1 selecionada)
-                  </span>
-                  <span className="text-[10px] text-slate-400">{inverterGallery.length}/6 na galeria</span>
-                </div>
-                <div className="flex flex-wrap gap-2.5">
-                  {inverterGallery.map((item) => {
-                    const active = selectedInverterPhoto === item.image;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setSelectedInverterPhoto(item.image)}
-                        className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
-                          active
-                            ? 'border-orange-600 bg-orange-50 text-orange-700'
-                            : 'border-slate-200 bg-white text-slate-600 hover:border-orange-400'
-                        }`}
-                      >
-                        <img src={item.image} alt={item.label} className="w-6 h-6 object-contain" />
-                        <span>{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {isHybrid && (
-              <div className="mt-6 p-6 bg-orange-50/70 border-2 border-orange-100 rounded-3xl space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                  <div className="md:col-span-2 lg:col-span-4 flex items-center gap-2">
-                    <BatteryCharging className="text-orange-600" size={18} />
-                    <span className="text-[10px] font-black text-orange-700 uppercase tracking-[0.2em]">
-                      Banco de Baterias (Sistema Híbrido)
-                    </span>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Marca Bateria</label>
-                    <select
-                      value={batteryBrand}
-                      onChange={(e) => setBatteryBrand(e.target.value)}
-                      className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
-                    >
-                      {bateriasPadrao.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Capacidade (kWh)</label>
-                    <input
-                      type="text"
-                      value={batteryCapacityKwh}
-                      onChange={(e) => setBatteryCapacityKwh(e.target.value)}
-                      className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
-                      placeholder="Ex: 5.0"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Quantidade</label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={batteryQty}
-                      onChange={(e) => setBatteryQty(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Valor Baterias (R$)</label>
-                    <input
-                      type="text"
-                      value={formattedBatteryValue}
-                      onChange={(e) => handleCurrencyInput(e.target.value, setBatteryValue, setFormattedBatteryValue)}
-                      className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
-                      placeholder="R$ 0,00"
-                    />
-                  </div>
-                </div>
-
-                {batteryGallery.length > 0 && (
-                  <div className="pt-3 border-t border-orange-100 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-black text-orange-700 uppercase tracking-widest">
-                        Foto da Bateria no PDF (1 selecionada)
-                      </span>
-                      <span className="text-[10px] text-orange-600/80">{batteryGallery.length}/6 na galeria</span>
-                    </div>
-                    <div className="flex flex-wrap gap-2.5">
-                      {batteryGallery.map((item) => {
-                        const active = selectedBatteryPhoto === item.image;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => setSelectedBatteryPhoto(item.image)}
-                            className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
-                              active
-                                ? 'border-orange-600 bg-orange-600 text-white'
-                                : 'border-orange-200 bg-white text-slate-700 hover:border-orange-500'
-                            }`}
-                          >
-                            <img
-                              src={item.image}
-                              alt={item.label}
-                              className="w-6 h-6 object-contain bg-white rounded p-0.5"
-                            />
-                            <span>{item.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="mt-8 flex flex-col md:flex-row gap-4 items-center">
-              <div className="w-full md:w-1/3">
-                <label className="flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase ml-2 mb-1">
-                  Definir Quantidade Manualmente <Info size={12} className="text-blue-500" />
-                </label>
-                <input
-                  type="number"
-                  value={overrideQtdP}
-                  onChange={(e) => setOverrideQtdP(e.target.value)}
-                  placeholder={`Automático: ${calculatedQtdP || 0}`}
-                  className="w-full p-4 bg-orange-50 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
-                />
-              </div>
-              <div className="hidden md:block flex-grow">
-                <p className="text-[10px] text-slate-400 uppercase font-black italic tracking-widest text-right">
-                  Kit Solar RD PRÓ - Garantia de Desempenho e Tecnologia
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mt-8">
-              <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100 space-y-6">
-                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-4">
-                  Composição de Preços
-                </span>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 italic">
-                    Valor do Kit (Equipamentos + Instalação)
-                  </label>
-                  <input
-                    type="text"
-                    value={formattedKitValue}
-                    onChange={(e) => handleCurrencyInput(e.target.value, setKitValue, setFormattedKitValue)}
-                    className="w-full p-5 bg-slate-50 border-2 border-slate-100 rounded-2xl text-2xl font-black text-slate-600 outline-none focus:border-orange-500"
-                    placeholder="R$ 0,00"
-                  />
-                </div>
-
-                {isHybrid && (
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-orange-600 uppercase ml-2 italic">
-                      Baterias (Sistema Híbrido)
-                    </label>
-                    <input
-                      type="text"
-                      value={formattedBatteryValue}
-                      onChange={(e) => handleCurrencyInput(e.target.value, setBatteryValue, setFormattedBatteryValue)}
-                      className="w-full p-5 bg-orange-50 border-2 border-orange-100 rounded-2xl text-2xl font-black text-orange-600 outline-none focus:border-orange-500"
-                      placeholder="R$ 0,00"
-                    />
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 italic">Serviços e Projetos</label>
-                  <input
-                    type="text"
-                    value={formattedLaborValue}
-                    onChange={(e) => handleCurrencyInput(e.target.value, setLaborValue, setFormattedLaborValue)}
-                    className="w-full p-5 bg-slate-50 border-2 border-slate-100 rounded-2xl text-2xl font-black text-slate-600 outline-none focus:border-orange-500"
-                    placeholder="R$ 0,00"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cartão de Crédito</label>
-                    <select
-                      value={cardInstallments}
-                      onChange={(e) => setCardInstallments(Number(e.target.value))}
-                      className="w-full p-3.5 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none text-sm"
-                    >
-                      <option value={1}>À vista / 1x</option>
-                      {[2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
-                        <option key={n} value={n}>
-                          {n}x no cartão
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Encargos Cartão (%)</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min={0}
-                      value={cardFeePercent}
-                      onChange={(e) => setCardFeePercent(Math.max(0, Number(e.target.value) || 0))}
-                      className="w-full p-3.5 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none text-sm"
-                      placeholder="0"
-                    />
-                  </div>
-                </div>
-
-                <div className="pt-4 border-t border-slate-100">
-                  <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest block mb-3">
-                    Simulação de Parcelamento (Estimado)
-                  </span>
-                  <div className="grid grid-cols-2 gap-3">
-                    {[24, 36, 48, 60].map((month) => (
-                      <div key={month} className="bg-slate-50 p-3 rounded-xl border border-slate-100">
-                        <p className="text-[8px] font-black text-slate-400 uppercase">{month} Vezes</p>
-                        <p className="text-sm font-bold text-slate-700">
-                          {formatCurrency(totalInvest * financingCoeff[month as keyof typeof financingCoeff])}
+                      <div className="bg-slate-800/50 p-6 rounded-3xl border border-slate-700">
+                        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Painéis Sugeridos</p>
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-5xl font-black">{calculatedQtdP || 0}</span>
+                          <span className="text-xs font-bold text-slate-400 uppercase">Módulos</span>
+                        </div>
+                        <p className="text-[10px] font-medium text-slate-400 mt-2 italic">
+                          Baseado em HSP {cityHsp} para {panelPower}Wp
                         </p>
                       </div>
+
+                      <div className="bg-orange-600 p-6 rounded-3xl">
+                        <p className="text-[10px] font-bold text-orange-200 uppercase tracking-widest mb-1 text-center">
+                          Produção Estimada
+                        </p>
+                        <p className="text-3xl font-black text-center">
+                          ~{' '}
+                          {calculatedQtdP ? ((calculatedQtdP * panelPower * cityHsp * 30 * 0.8) / 1000).toFixed(0) : '0'}{' '}
+                          <span className="text-sm">kWh/mês</span>
+                        </p>
+                      </div>
+
+                      {totalInvest > 0 && (
+                        <div className="bg-slate-800/80 p-6 rounded-3xl border border-slate-700">
+                          <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1 text-center">
+                            Payback Estimado
+                          </p>
+                          <p className="text-4xl font-black text-white text-center">
+                            {(() => {
+                              const tariff = 1.17;
+                              const totalMonthlyCons =
+                                consumptionType === 'media'
+                                  ? parseFloat(avgConsumption || '0')
+                                  : monthlyConsumptions.reduce((a, b) => Number(a) + Number(b), 0) / 12;
+                              const totalCompCons = compensationUnits.reduce(
+                                (acc, u) => acc + (parseFloat(u.consumption) || 0),
+                                0
+                              );
+                              const totalSystemCons = totalMonthlyCons + totalCompCons;
+
+                              const currentMonthlyBill = totalSystemCons * tariff;
+                              const injetadoUG =
+                                (consumptionType === 'media'
+                                  ? parseFloat(avgConsumption || '0')
+                                  : monthlyConsumptions.reduce((a, b) => Number(a) + Number(b), 0) / 12) *
+                                (1 - simultaneity);
+                              const fUG = Math.max(50, injetadoUG * 0.35);
+                              const fRateio = compensationUnits.reduce(
+                                (acc, u) => acc + Math.max(50, (parseFloat(u.consumption) || 0) * 0.35),
+                                0
+                              );
+
+                              const savings = currentMonthlyBill - (fUG + fRateio);
+                              return savings > 0 ? (totalInvest / savings / 12).toFixed(1) : '0';
+                            })()}{' '}
+                            <span className="text-sm text-slate-400 font-bold uppercase">Anos</span>
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="mt-8 pt-6 border-t border-slate-700">
+                        <div className="flex items-center justify-between mb-4">
+                          <div className="flex items-center gap-2">
+                            <Sparkles className="text-orange-400" size={16} />
+                            <span className="text-[10px] font-black uppercase text-slate-300 tracking-wider">Assistente IA</span>
+                          </div>
+                          <button
+                            onClick={handleAIAnalysis}
+                            disabled={isAnalyzing}
+                            className="bg-slate-800 hover:bg-slate-700 text-white p-2 rounded-xl transition-all active:scale-95 disabled:opacity-50"
+                            title="Analisar com IA"
+                          >
+                            <RefreshCcw size={14} className={isAnalyzing ? 'animate-spin' : ''} />
+                          </button>
+                        </div>
+
+                        {aiAnalysis ? (
+                          <div className="bg-slate-800/80 p-4 rounded-2xl text-[10px] leading-relaxed text-slate-300 font-medium italic animate-in fade-in zoom-in duration-300">
+                            {aiAnalysis}
+                          </div>
+                        ) : (
+                          <p className="text-[9px] text-slate-500 italic text-center">
+                            Clique em analisar para obter recomendações técnicas inteligentes.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cidade Base (HSP)</label>
+                  <select
+                    value={cityHsp}
+                    onChange={(e) => setCityHsp(Number(e.target.value))}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  >
+                    {hspCapitais.map((c) => (
+                      <option key={c.capital} value={c.hsp}>
+                        {c.capital} ({c.hsp})
+                      </option>
                     ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Marca Inversor</label>
+                  <select
+                    value={inverterBrand}
+                    onChange={(e) => setInverterBrand(e.target.value)}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  >
+                    {inversoresPadrao.map((i) => (
+                      <option key={i} value={i}>
+                        {i}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Potência Inversor (kW)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={inverterPower}
+                    onChange={(e) => setInverterPower(e.target.value)}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                    placeholder="Ex: 5"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Marca Painel</label>
+                  <select
+                    value={panelBrand}
+                    onChange={(e) => setPanelBrand(e.target.value)}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  >
+                    {paineisPadrao.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Potência Painel (W)</label>
+                  <input
+                    type="number"
+                    value={panelPower}
+                    onChange={(e) => setPanelPower(Number(e.target.value))}
+                    className="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none"
+                  />
+                </div>
+              </div>
+
+              {inverterGallery.length > 0 && (
+                <div className="mt-6 p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">
+                      Foto do Inversor no PDF (1 selecionada)
+                    </span>
+                    <span className="text-[10px] text-slate-400">{inverterGallery.length}/6 na galeria</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2.5">
+                    {inverterGallery.map((item) => {
+                      const active = selectedInverterPhoto === item.image;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setSelectedInverterPhoto(item.image)}
+                          className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                            active
+                              ? 'border-orange-600 bg-orange-50 text-orange-700'
+                              : 'border-slate-200 bg-white text-slate-600 hover:border-orange-400'
+                          }`}
+                        >
+                          <img src={item.image} alt={item.label} className="w-6 h-6 object-contain" />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {isHybrid && (
+                <div className="mt-6 p-6 bg-orange-50/70 border-2 border-orange-100 rounded-3xl space-y-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div className="md:col-span-2 lg:col-span-4 flex items-center gap-2">
+                      <BatteryCharging className="text-orange-600" size={18} />
+                      <span className="text-[10px] font-black text-orange-700 uppercase tracking-[0.2em]">
+                        Banco de Baterias (Sistema Híbrido)
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Marca Bateria</label>
+                      <select
+                        value={batteryBrand}
+                        onChange={(e) => setBatteryBrand(e.target.value)}
+                        className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
+                      >
+                        {bateriasPadrao.map((b) => (
+                          <option key={b} value={b}>
+                            {b}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Capacidade (kWh)</label>
+                      <input
+                        type="text"
+                        value={batteryCapacityKwh}
+                        onChange={(e) => setBatteryCapacityKwh(e.target.value)}
+                        className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
+                        placeholder="Ex: 5.0"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Quantidade</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={batteryQty}
+                        onChange={(e) => setBatteryQty(Math.max(1, Number(e.target.value) || 1))}
+                        className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-bold outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase ml-2">Valor Baterias (R$)</label>
+                      <input
+                        type="text"
+                        value={formattedBatteryValue}
+                        onChange={(e) => handleCurrencyInput(e.target.value, setBatteryValue, setFormattedBatteryValue)}
+                        className="w-full p-4 bg-white border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                        placeholder="R$ 0,00"
+                      />
+                    </div>
                   </div>
 
-                  {bankImages.length > 0 && (
-                    <div className="mt-4 pt-3 border-t border-slate-100">
-                      <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-2">
-                        Bancos no PDF ({bankImages.length}/6)
-                      </span>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {bankImages.map((img, idx) => (
-                          <div
-                            key={`ui-bank-${idx}`}
-                            className="h-7 px-2 bg-white border border-slate-200 rounded-lg flex items-center justify-center"
-                          >
-                            <img src={img} alt={`Banco ${idx + 1}`} className="max-h-5 max-w-[52px] object-contain" />
-                          </div>
-                        ))}
+                  {batteryGallery.length > 0 && (
+                    <div className="pt-3 border-t border-orange-100 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-black text-orange-700 uppercase tracking-widest">
+                          Foto da Bateria no PDF (1 selecionada)
+                        </span>
+                        <span className="text-[10px] text-orange-600/80">{batteryGallery.length}/6 na galeria</span>
+                      </div>
+                      <div className="flex flex-wrap gap-2.5">
+                        {batteryGallery.map((item) => {
+                          const active = selectedBatteryPhoto === item.image;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => setSelectedBatteryPhoto(item.image)}
+                              className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                                active
+                                  ? 'border-orange-600 bg-orange-600 text-white'
+                                  : 'border-orange-200 bg-white text-slate-700 hover:border-orange-500'
+                              }`}
+                            >
+                              <img
+                                src={item.image}
+                                alt={item.label}
+                                className="w-6 h-6 object-contain bg-white rounded p-0.5"
+                              />
+                              <span>{item.label}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
                 </div>
-              </div>
+              )}
 
-              <div className="bg-orange-600 rounded-[2.5rem] p-10 text-white shadow-2xl flex flex-col justify-center items-center text-center">
-                <span className="text-[10px] font-black text-orange-200 uppercase tracking-[0.4em] mb-4">
-                  Valor Final Proposta
-                </span>
-                <h2 className="text-5xl font-black leading-none mb-4">{formatCurrency(totalInvest)}</h2>
-                {cardInstallments > 1 && (
-                  <p className="text-sm font-black text-white mb-2">
-                    Ou {cardInstallments}x de {formatCurrency(cardInstallmentValue)} no cartão
+              <div className="mt-8 flex flex-col md:flex-row gap-4 items-center">
+                <div className="w-full md:w-1/3">
+                  <label className="flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase ml-2 mb-1">
+                    Definir Quantidade Manualmente <Info size={12} className="text-blue-500" />
+                  </label>
+                  <input
+                    type="number"
+                    value={overrideQtdP}
+                    onChange={(e) => setOverrideQtdP(e.target.value)}
+                    placeholder={`Automático: ${calculatedQtdP || 0}`}
+                    className="w-full p-4 bg-orange-50 border-2 border-orange-100 rounded-2xl font-black text-orange-600 outline-none"
+                  />
+                </div>
+                <div className="hidden md:block flex-grow">
+                  <p className="text-[10px] text-slate-400 uppercase font-black italic tracking-widest text-right">
+                    Kit Solar RD PRÓ - Garantia de Desempenho e Tecnologia
                   </p>
-                )}
-                <p className="text-xs text-orange-200 font-bold uppercase tracking-widest">
-                  Inclui instalação e homologação • Adequações sob medição
-                </p>
+                </div>
               </div>
-            </div>
-          </>
-        )}
-      </div>
 
-      {(isPump || isStandalone) && (
-        <div className="bg-orange-600 rounded-[2.5rem] p-10 text-white shadow-2xl flex flex-col justify-center items-center text-center">
-          <span className="text-[10px] font-black text-orange-200 uppercase tracking-[0.4em] mb-4">
-            {isStandalone
-              ? 'Valor Total à Vista — Orçamento Avulso'
-              : 'Valor Total à Vista — Bombeamento Solar'}
-          </span>
-          <h2 className="text-5xl font-black leading-none mb-4">{formatCurrency(totalInvest)}</h2>
-          {cardInstallments > 1 && (
-            <p className="text-sm font-black text-white mb-2">
-              Ou {cardInstallments}x de {formatCurrency(cardInstallmentValue)} no cartão
-            </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mt-8">
+                <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-slate-100 space-y-6">
+                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-4">
+                    Composição de Preços
+                  </span>
+
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 italic">
+                      Valor do Kit (Equipamentos + Instalação)
+                    </label>
+                    <input
+                      type="text"
+                      value={formattedKitValue}
+                      onChange={(e) => handleCurrencyInput(e.target.value, setKitValue, setFormattedKitValue)}
+                      className="w-full p-5 bg-slate-50 border-2 border-slate-100 rounded-2xl text-2xl font-black text-slate-600 outline-none focus:border-orange-500"
+                      placeholder="R$ 0,00"
+                    />
+                  </div>
+
+                  {isHybrid && (
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-orange-600 uppercase ml-2 italic">
+                        Baterias (Sistema Híbrido)
+                      </label>
+                      <input
+                        type="text"
+                        value={formattedBatteryValue}
+                        onChange={(e) => handleCurrencyInput(e.target.value, setBatteryValue, setFormattedBatteryValue)}
+                        className="w-full p-5 bg-orange-50 border-2 border-orange-100 rounded-2xl text-2xl font-black text-orange-600 outline-none focus:border-orange-500"
+                        placeholder="R$ 0,00"
+                      />
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase ml-2 italic">Serviços e Projetos</label>
+                    <input
+                      type="text"
+                      value={formattedLaborValue}
+                      onChange={(e) => handleCurrencyInput(e.target.value, setLaborValue, setFormattedLaborValue)}
+                      className="w-full p-5 bg-slate-50 border-2 border-slate-100 rounded-2xl text-2xl font-black text-slate-600 outline-none focus:border-orange-500"
+                      placeholder="R$ 0,00"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Cartão de Crédito</label>
+                      <select
+                        value={cardInstallments}
+                        onChange={(e) => setCardInstallments(Number(e.target.value))}
+                        className="w-full p-3.5 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none text-sm"
+                      >
+                        <option value={1}>À vista / 1x</option>
+                        {[2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
+                          <option key={n} value={n}>
+                            {n}x no cartão
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-slate-400 uppercase ml-2">Encargos Cartão (%)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min={0}
+                        value={cardFeePercent}
+                        onChange={(e) => setCardFeePercent(Math.max(0, Number(e.target.value) || 0))}
+                        className="w-full p-3.5 bg-slate-50 border-2 border-slate-100 rounded-2xl font-bold outline-none text-sm"
+                        placeholder="0"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="pt-4 border-t border-slate-100">
+                    <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest block mb-3">
+                      Simulação de Parcelamento (Estimado)
+                    </span>
+                    <div className="grid grid-cols-2 gap-3">
+                      {[24, 36, 48, 60].map((month) => (
+                        <div key={month} className="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                          <p className="text-[8px] font-black text-slate-400 uppercase">{month} Vezes</p>
+                          <p className="text-sm font-bold text-slate-700">
+                            {formatCurrency(totalInvest * financingCoeff[month as keyof typeof financingCoeff])}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+
+                    {bankImages.length > 0 && (
+                      <div className="mt-4 pt-3 border-t border-slate-100">
+                        <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-2">
+                          Bancos no PDF ({bankImages.length}/6)
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {bankImages.map((img, idx) => (
+                            <div
+                              key={`ui-bank-${idx}`}
+                              className="h-7 px-2 bg-white border border-slate-200 rounded-lg flex items-center justify-center"
+                            >
+                              <img src={img} alt={`Banco ${idx + 1}`} className="max-h-5 max-w-[52px] object-contain" />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-orange-600 rounded-[2.5rem] p-10 text-white shadow-2xl flex flex-col justify-center items-center text-center">
+                  <span className="text-[10px] font-black text-orange-200 uppercase tracking-[0.4em] mb-4">
+                    Valor Final Proposta
+                  </span>
+                  <h2 className="text-5xl font-black leading-none mb-4">{formatCurrency(totalInvest)}</h2>
+                  {cardInstallments > 1 && (
+                    <p className="text-sm font-black text-white mb-2">
+                      Ou {cardInstallments}x de {formatCurrency(cardInstallmentValue)} no cartão
+                    </p>
+                  )}
+                  <p className="text-xs text-orange-200 font-bold uppercase tracking-widest">
+                    Inclui instalação e homologação • Adequações sob medição
+                  </p>
+                </div>
+              </div>
+            </>
           )}
-          <p className="text-xs text-orange-200 font-bold uppercase tracking-widest">
-            {isStandalone
-              ? [
-                  includeStandalonePanel
-                    ? `${standalonePanelQty}x ${standalonePanelBrand === 'Outro' ? standaloneManualPanel || 'Placa' : standalonePanelBrand} ${standalonePanelPower}Wp`
-                    : null,
-                  includeStandaloneInverter
-                    ? `${Math.max(1, standaloneInverterQty)}x ${standaloneInverterBrand === 'Outro' ? standaloneManualInverter || 'Inversor' : standaloneInverterBrand} ${standaloneInverterPower}kW`
-                    : null,
-                  includeStandaloneStructure ? standaloneStructure : null,
-                  includeStandaloneCabling ? 'Cabeamento' : null,
-                  includeStringBoxCC ? 'String Box CC' : null,
-                  includeStringBoxCA ? 'String Box CA' : null,
-                  includeStandaloneLabor ? 'Mão de Obra' : null,
-                  includeStandaloneFreight ? 'Frete' : null,
-                ]
-                  .filter(Boolean)
-                  .join(' • ') || 'Itens avulsos selecionados'
-              : `${pumpBrand} ${pumpPower} • ${pumpPanelBrand} ${pumpPanelPower}Wp • Inclui instalação`}
-          </p>
         </div>
-      )}
 
-      <div className="hidden">
-        <canvas ref={chartCanvasRef} width="800" height="400"></canvas>
+        {(isPump || isStandalone) && (
+          <div className="bg-orange-600 rounded-[2.5rem] p-10 text-white shadow-2xl flex flex-col justify-center items-center text-center">
+            <span className="text-[10px] font-black text-orange-200 uppercase tracking-[0.4em] mb-4">
+              {isStandalone
+                ? 'Valor Total à Vista — Orçamento Avulso'
+                : 'Valor Total à Vista — Bombeamento Solar'}
+            </span>
+            <h2 className="text-5xl font-black leading-none mb-4">{formatCurrency(totalInvest)}</h2>
+            {cardInstallments > 1 && (
+              <p className="text-sm font-black text-white mb-2">
+                Ou {cardInstallments}x de {formatCurrency(cardInstallmentValue)} no cartão
+              </p>
+            )}
+            <p className="text-xs text-orange-200 font-bold uppercase tracking-widest">
+              {isStandalone
+                ? [
+                    includeStandalonePanel
+                      ? `${standalonePanelQty}x ${standalonePanelBrand === 'Outro' ? standaloneManualPanel || 'Placa' : standalonePanelBrand} ${standalonePanelPower}Wp`
+                      : null,
+                    includeStandaloneInverter
+                      ? `${Math.max(1, standaloneInverterQty)}x ${standaloneInverterBrand === 'Outro' ? standaloneManualInverter || 'Inversor' : standaloneInverterBrand} ${standaloneInverterPower}kW`
+                      : null,
+                    includeStandaloneStructure ? standaloneStructure : null,
+                    includeStandaloneCabling ? 'Cabeamento' : null,
+                    includeStringBoxCC ? 'String Box CC' : null,
+                    includeStringBoxCA ? 'String Box CA' : null,
+                    includeStandaloneLabor ? 'Mão de Obra' : null,
+                    includeStandaloneFreight ? 'Frete' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' • ') || 'Itens avulsos selecionados'
+                : `${pumpBrand} ${pumpPower} • ${pumpPanelBrand} ${pumpPanelPower}Wp • Inclui instalação`}
+            </p>
+          </div>
+        )}
+
+        <div className="hidden">
+          <canvas ref={chartCanvasRef} width="800" height="400"></canvas>
+        </div>
+
+        <ProposalDiagnosticsModal
+          isOpen={isDiagnosticsOpen}
+          onClose={() => setIsDiagnosticsOpen(false)}
+          entries={diagnostics}
+          onClear={() => setDiagnostics([])}
+          contextMeta={{
+            razao: companyConfig.razao || 'RD Engenharia',
+            systemType,
+            clientName: clientName || '(vazio)',
+            quoteDate,
+            totalInvest,
+            panelPower,
+            cityHsp,
+            calculatedQtdP,
+            overrideQtdP: overrideQtdP || null,
+          }}
+        />
       </div>
-    </div>
+    </ProposalErrorBoundary>
   );
 }
