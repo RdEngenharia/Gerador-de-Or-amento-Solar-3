@@ -1379,14 +1379,40 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
       }, 0);
       const newEstimatedBill = faturaUG + totalRateioFatura;
       const monthlySaving = currentMonthlyBill - newEstimatedBill;
-      const paybackMonths = monthlySaving > 0 ? totalInvest / monthlySaving : 0;
+      const tariffEscalation = 0.06; // 6% a.a. (premissa estimada de reajuste)
+
+      let accumulated25Years = 0;
+      let accumulatedForPayback = 0;
+      let paybackYears = 0;
+      let paybackReached = false;
+
+      for (let year = 1; year <= 25; year++) {
+        const annualSaving = monthlySaving * 12 * Math.pow(1 + tariffEscalation, year - 1);
+        accumulated25Years += annualSaving;
+
+        if (!paybackReached && monthlySaving > 0) {
+          if (accumulatedForPayback + annualSaving >= totalInvest) {
+            const remaining = totalInvest - accumulatedForPayback;
+            paybackYears = (year - 1) + remaining / annualSaving;
+            paybackReached = true;
+          } else {
+            accumulatedForPayback += annualSaving;
+          }
+        }
+      }
+
+      const paybackMonths = paybackReached ? paybackYears * 12 : 0;
 
       y += 8;
       doc.setTextColor(60);
       doc.setFontSize(9);
       doc.setFont(undefined, 'normal');
-      doc.text(`• Payback (Retorno do Investimento): ~ ${(paybackMonths / 12).toFixed(1)} anos`, 15, y);
-      doc.text(`• Economia Estimada (25 anos): ~ ${formatCurrency(monthlySaving * 12 * 25)}`, 110, y);
+      doc.text(
+        `• Payback (Retorno do Investimento): ~ ${paybackReached ? paybackYears.toFixed(1) : '0.0'} anos`,
+        15,
+        y
+      );
+      doc.text(`• Economia Estimada (25 anos): ~ ${formatCurrency(accumulated25Years)}`, 110, y);
 
       y += 12;
       doc.setTextColor(...theme);
