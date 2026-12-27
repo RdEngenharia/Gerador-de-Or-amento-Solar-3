@@ -19,6 +19,10 @@ import {
   Check,
   Copy,
   Download,
+  Upload,
+  FolderOpen,
+  Save,
+  Search,
   X,
 } from 'lucide-react';
 import {
@@ -282,6 +286,290 @@ function ProposalDiagnosticsModal({
   );
 }
 
+// --- ARMAZENAMENTO LOCAL (SEM BANCO DE DADOS) ---
+const SAVED_QUOTES_STORAGE_KEY = 'rd_solar_quotes_v1';
+
+interface SavedQuoteSnapshot {
+  clientName: string;
+  clientDoc: string;
+  clientAddress: string;
+  ugContract: string;
+  quoteDate: string;
+  consumptionType: 'media' | 'individual';
+  avgConsumption: string;
+  monthlyConsumptions: string[];
+  simultaneity: number;
+  compensationUnits: CompensationUnit[];
+  systemType: SystemType;
+  cityHsp: number;
+  inverterBrand: string;
+  inverterPower: string;
+  manualInverter: string;
+  inverterWarranty: string;
+  panelBrand: string;
+  manualPanel: string;
+  panelPower: number;
+  panelWarranty: string;
+  pumpPanelBrand: string;
+  pumpPanelPower: string;
+  pumpBrand: string;
+  pumpPower: string;
+  pumpHeadMeters: string;
+  dailyWaterLiters: string;
+  pumpCashValue: number;
+  autoSumStandalone: boolean;
+  includeStandalonePanel: boolean;
+  standalonePanelBrand: string;
+  standaloneManualPanel: string;
+  standalonePanelQty: number;
+  standalonePanelPower: string;
+  standalonePanelWarranty: string;
+  standalonePanelPrice: number;
+  includeStandaloneInverter: boolean;
+  standaloneInverterQty: number;
+  standaloneInverterBrand: string;
+  standaloneManualInverter: string;
+  standaloneInverterPower: string;
+  standaloneInverterWarranty: string;
+  standaloneInverterPrice: number;
+  includeStandaloneStructure: boolean;
+  standaloneStructure: StandaloneStructureType;
+  standaloneStructureWarranty: string;
+  standaloneStructureNotes: string;
+  standaloneStructurePrice: number;
+  includeStandaloneCabling: boolean;
+  standaloneCabling: string;
+  standaloneCablingLifespan: string;
+  standaloneCablingPrice: number;
+  includeStringBoxCC: boolean;
+  stringBoxCCSpec: string;
+  stringBoxCCQty: number;
+  stringBoxCCWarranty: string;
+  stringBoxCCPrice: number;
+  includeStringBoxCA: boolean;
+  stringBoxCASpec: string;
+  stringBoxCAQty: number;
+  stringBoxCAWarranty: string;
+  stringBoxCAPrice: number;
+  includeStandaloneLabor: boolean;
+  standaloneLaborDesc: string;
+  standaloneLaborWarranty: string;
+  standaloneLaborPrice: number;
+  includeStandaloneFreight: boolean;
+  standaloneFreightDesc: string;
+  standaloneFreightPrice: number;
+  standaloneCashValue: number;
+  standaloneNotes: string;
+  cardInstallments: number;
+  cardFeePercent: number;
+  batteryBrand: string;
+  batteryCapacityKwh: string;
+  batteryQty: number;
+  batteryValue: number;
+  overrideQtdP: string;
+  kitValue: number;
+  laborValue: number;
+  aiAnalysis: string | null;
+}
+
+interface SavedQuoteRecord {
+  id: string;
+  savedAt: string;
+  clientName: string;
+  systemType: SystemType;
+  quoteDate: string;
+  totalInvest: number;
+  data: SavedQuoteSnapshot;
+}
+
+interface SavedQuotesModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  quotes: SavedQuoteRecord[];
+  onLoad: (quote: SavedQuoteRecord) => void;
+  onDelete: (id: string) => void;
+  onClearAll: () => void;
+  onExportJson: () => void;
+  onImportJson: (file: File) => void;
+  formatCurrency: (value: number) => string;
+}
+
+function SavedQuotesModal({
+  isOpen,
+  onClose,
+  quotes,
+  onLoad,
+  onDelete,
+  onClearAll,
+  onExportJson,
+  onImportJson,
+  formatCurrency,
+}: SavedQuotesModalProps) {
+  const [searchTerm, setSearchTerm] = useState('');
+  const importInputRef = useRef<HTMLInputElement>(null);
+
+  if (!isOpen) return null;
+
+  const normalizedSearch = searchTerm.trim().toLowerCase();
+  const filteredQuotes = normalizedSearch
+    ? quotes.filter((q) => q.clientName.toLowerCase().includes(normalizedSearch))
+    : quotes;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-white w-full max-w-4xl max-h-[88vh] rounded-[2rem] shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+        <div className="px-6 py-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-black uppercase tracking-widest">
+              Orçamentos Salvos (LocalStorage)
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              {quotes.length} salvo(s) neste navegador • Sem banco de dados
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onExportJson}
+              disabled={quotes.length === 0}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold hover:bg-slate-700 disabled:opacity-40"
+            >
+              <Download size={14} /> Exportar JSON
+            </button>
+            <button
+              type="button"
+              onClick={() => importInputRef.current?.click()}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold hover:bg-slate-700"
+            >
+              <Upload size={14} /> Importar JSON
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onImportJson(file);
+                e.target.value = '';
+              }}
+            />
+            {quotes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm('Excluir TODOS os orçamentos salvos neste navegador?')) {
+                    onClearAll();
+                  }
+                }}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 text-red-300 text-xs font-bold hover:bg-slate-700"
+              >
+                <Trash2 size={14} /> Excluir Todos
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white"
+              aria-label="Fechar orçamentos salvos"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
+
+        <div className="px-6 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center gap-3">
+          <div className="relative flex-1">
+            <Search
+              size={16}
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Pesquisar por nome do cliente..."
+              className="w-full pl-10 pr-9 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none focus:border-orange-500"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                aria-label="Limpar busca"
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+          <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap">
+            {filteredQuotes.length} exibido(s)
+          </span>
+        </div>
+
+        <div className="p-6 overflow-y-auto space-y-3 flex-1">
+          {filteredQuotes.length === 0 ? (
+            <div className="text-center py-12 text-slate-400 text-sm italic">
+              {quotes.length === 0
+                ? 'Nenhum orçamento salvo ainda. Clique em "Salvar Orçamento" para guardar aqui.'
+                : `Nenhum orçamento encontrado para "${searchTerm}".`}
+            </div>
+          ) : (
+            filteredQuotes.map((quote) => (
+              <div
+                key={quote.id}
+                className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-orange-300 transition-colors"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-black text-slate-900 truncate">
+                      {quote.clientName || 'Cliente sem nome'}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-lg bg-orange-100 text-orange-700 text-[10px] font-black uppercase">
+                      {quote.systemType}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 font-medium">
+                    Valor: <strong className="text-slate-800">{formatCurrency(quote.totalInvest)}</strong> • Data
+                    da proposta:{' '}
+                    {quote.quoteDate ? new Date(`${quote.quoteDate}T00:00:00`).toLocaleDateString('pt-BR') : '---'} •
+                    Salvo em: {new Date(quote.savedAt).toLocaleString('pt-BR')}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onLoad(quote);
+                      onClose();
+                    }}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-black uppercase tracking-wider hover:bg-orange-600 transition-colors"
+                  >
+                    <FolderOpen size={14} /> Carregar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm(`Excluir o orçamento de "${quote.clientName || 'Cliente sem nome'}"?`)) {
+                        onDelete(quote.id);
+                      }
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-50 text-red-600 border border-red-200 text-xs font-black uppercase hover:bg-red-600 hover:text-white transition-colors"
+                  >
+                    <Trash2 size={14} /> Excluir
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface ProposalFormProps {
   companyConfig: CompanyConfig;
 }
@@ -426,9 +714,12 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
   const [laborValue, setLaborValue] = useState(0);
   const [formattedLaborValue, setFormattedLaborValue] = useState('');
 
-  // --- ESTADOS DE DIAGNÓSTICO ---
+  // --- ESTADOS DE DIAGNÓSTICO E ORÇAMENTOS SALVOS ---
   const [diagnostics, setDiagnostics] = useState<DiagnosticEntry[]>([]);
   const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState(false);
+  const [savedQuotes, setSavedQuotes] = useState<SavedQuoteRecord[]>([]);
+  const [isSavedQuotesOpen, setIsSavedQuotesOpen] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
 
   const isHybrid = systemType === 'Híbrido';
   const isPump = systemType === 'Bombeamento Solar';
@@ -507,6 +798,306 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
     };
 
     setDiagnostics((prev) => [entry, ...prev].slice(0, 100));
+  };
+
+  // --- CARREGAR E PERSISTIR ORÇAMENTOS NO LOCALSTORAGE ---
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(SAVED_QUOTES_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        setSavedQuotes(parsed);
+      }
+    } catch (err) {
+      pushDiagnostic('warn', 'storage:quotes', err, { action: 'load_initial' });
+    }
+  }, []);
+
+  const persistQuotes = (next: SavedQuoteRecord[]) => {
+    try {
+      localStorage.setItem(SAVED_QUOTES_STORAGE_KEY, JSON.stringify(next));
+      setSavedQuotes(next);
+    } catch (err) {
+      pushDiagnostic('error', 'storage:quotes', err, { action: 'persist', count: next.length });
+      alert('Não foi possível salvar no navegador (limite de espaço do localStorage).');
+    }
+  };
+
+  const handleSaveQuote = () => {
+    const snapshot: SavedQuoteSnapshot = {
+      clientName,
+      clientDoc,
+      clientAddress,
+      ugContract,
+      quoteDate,
+      consumptionType,
+      avgConsumption,
+      monthlyConsumptions,
+      simultaneity,
+      compensationUnits,
+      systemType,
+      cityHsp,
+      inverterBrand,
+      inverterPower,
+      manualInverter,
+      inverterWarranty,
+      panelBrand,
+      manualPanel,
+      panelPower,
+      panelWarranty,
+      pumpPanelBrand,
+      pumpPanelPower,
+      pumpBrand,
+      pumpPower,
+      pumpHeadMeters,
+      dailyWaterLiters,
+      pumpCashValue,
+      autoSumStandalone,
+      includeStandalonePanel,
+      standalonePanelBrand,
+      standaloneManualPanel,
+      standalonePanelQty,
+      standalonePanelPower,
+      standalonePanelWarranty,
+      standalonePanelPrice,
+      includeStandaloneInverter,
+      standaloneInverterQty,
+      standaloneInverterBrand,
+      standaloneManualInverter,
+      standaloneInverterPower,
+      standaloneInverterWarranty,
+      standaloneInverterPrice,
+      includeStandaloneStructure,
+      standaloneStructure,
+      standaloneStructureWarranty,
+      standaloneStructureNotes,
+      standaloneStructurePrice,
+      includeStandaloneCabling,
+      standaloneCabling,
+      standaloneCablingLifespan,
+      standaloneCablingPrice,
+      includeStringBoxCC,
+      stringBoxCCSpec,
+      stringBoxCCQty,
+      stringBoxCCWarranty,
+      stringBoxCCPrice,
+      includeStringBoxCA,
+      stringBoxCASpec,
+      stringBoxCAQty,
+      stringBoxCAWarranty,
+      stringBoxCAPrice,
+      includeStandaloneLabor,
+      standaloneLaborDesc,
+      standaloneLaborWarranty,
+      standaloneLaborPrice,
+      includeStandaloneFreight,
+      standaloneFreightDesc,
+      standaloneFreightPrice,
+      standaloneCashValue,
+      standaloneNotes,
+      cardInstallments,
+      cardFeePercent,
+      batteryBrand,
+      batteryCapacityKwh,
+      batteryQty,
+      batteryValue,
+      overrideQtdP,
+      kitValue,
+      laborValue,
+      aiAnalysis,
+    };
+
+    const record: SavedQuoteRecord = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      savedAt: new Date().toISOString(),
+      clientName: clientName.trim() || 'Cliente sem nome',
+      systemType,
+      quoteDate,
+      totalInvest,
+      data: snapshot,
+    };
+
+    const next = [record, ...savedQuotes].slice(0, 200);
+    persistQuotes(next);
+    setSaveFeedback('Salvo');
+    setTimeout(() => setSaveFeedback(null), 2000);
+  };
+
+  const handleLoadQuote = (quote: SavedQuoteRecord) => {
+    const d = quote.data;
+    setClientName(d.clientName || '');
+    setClientDoc(d.clientDoc || '');
+    setClientAddress(d.clientAddress || '');
+    setUgContract(d.ugContract || '');
+    setQuoteDate(d.quoteDate || new Date().toISOString().split('T')[0]);
+    setConsumptionType(d.consumptionType || 'media');
+    setAvgConsumption(d.avgConsumption || '');
+    setMonthlyConsumptions(Array.isArray(d.monthlyConsumptions) ? d.monthlyConsumptions : Array(12).fill(''));
+    setSimultaneity(d.simultaneity ?? 0.3);
+    setCompensationUnits(Array.isArray(d.compensationUnits) ? d.compensationUnits : []);
+    setSystemType(d.systemType || 'On-Grid');
+    setCityHsp(d.cityHsp ?? 5.22);
+    setInverterBrand(d.inverterBrand || inversoresPadrao[0]);
+    setInverterPower(d.inverterPower || '5');
+    setManualInverter(d.manualInverter || '');
+    setInverterWarranty(d.inverterWarranty || '10');
+    setPanelBrand(d.panelBrand || paineisPadrao[0]);
+    setManualPanel(d.manualPanel || '');
+    setPanelPower(d.panelPower ?? 575);
+    setPanelWarranty(d.panelWarranty || '12');
+
+    setPumpPanelBrand(d.pumpPanelBrand || paineisPadrao[0]);
+    setPumpPanelPower(d.pumpPanelPower || '575');
+    setPumpBrand(d.pumpBrand || 'Fortlev');
+    setPumpPower(d.pumpPower || '750 W');
+    setPumpHeadMeters(d.pumpHeadMeters || '');
+    setDailyWaterLiters(d.dailyWaterLiters || '');
+    setPumpCashValue(d.pumpCashValue || 0);
+    setFormattedPumpCashValue(d.pumpCashValue ? formatCurrency(d.pumpCashValue) : '');
+
+    setAutoSumStandalone(d.autoSumStandalone ?? true);
+    setIncludeStandalonePanel(d.includeStandalonePanel ?? true);
+    setStandalonePanelBrand(d.standalonePanelBrand || paineisPadrao[0]);
+    setStandaloneManualPanel(d.standaloneManualPanel || '');
+    setStandalonePanelQty(d.standalonePanelQty ?? 8);
+    setStandalonePanelPower(d.standalonePanelPower || '575');
+    setStandalonePanelWarranty(d.standalonePanelWarranty || '10 anos produto / 25 anos eficiência');
+    setStandalonePanelPrice(d.standalonePanelPrice || 0);
+    setFormattedStandalonePanelPrice(d.standalonePanelPrice ? formatCurrency(d.standalonePanelPrice) : '');
+
+    setIncludeStandaloneInverter(d.includeStandaloneInverter ?? true);
+    setStandaloneInverterQty(d.standaloneInverterQty ?? 1);
+    setStandaloneInverterBrand(d.standaloneInverterBrand || inversoresPadrao[0]);
+    setStandaloneManualInverter(d.standaloneManualInverter || '');
+    setStandaloneInverterPower(d.standaloneInverterPower || '5');
+    setStandaloneInverterWarranty(d.standaloneInverterWarranty || '10 anos');
+    setStandaloneInverterPrice(d.standaloneInverterPrice || 0);
+    setFormattedStandaloneInverterPrice(d.standaloneInverterPrice ? formatCurrency(d.standaloneInverterPrice) : '');
+
+    setIncludeStandaloneStructure(d.includeStandaloneStructure ?? true);
+    setStandaloneStructure(d.standaloneStructure || 'Telhado Metálico');
+    setStandaloneStructureWarranty(d.standaloneStructureWarranty || '35 anos');
+    setStandaloneStructureNotes(d.standaloneStructureNotes || '');
+    setStandaloneStructurePrice(d.standaloneStructurePrice || 0);
+    setFormattedStandaloneStructurePrice(
+      d.standaloneStructurePrice ? formatCurrency(d.standaloneStructurePrice) : ''
+    );
+
+    setIncludeStandaloneCabling(d.includeStandaloneCabling ?? true);
+    setStandaloneCabling(d.standaloneCabling || 'Cabo solar 6mm² (vermelho/preto)');
+    setStandaloneCablingLifespan(d.standaloneCablingLifespan || 'Vida útil de pelo menos 35 anos');
+    setStandaloneCablingPrice(d.standaloneCablingPrice || 0);
+    setFormattedStandaloneCablingPrice(d.standaloneCablingPrice ? formatCurrency(d.standaloneCablingPrice) : '');
+
+    setIncludeStringBoxCC(d.includeStringBoxCC ?? false);
+    setStringBoxCCSpec(d.stringBoxCCSpec || 'String Box CC (DPS + Fusível / Seccionadora)');
+    setStringBoxCCQty(d.stringBoxCCQty ?? 1);
+    setStringBoxCCWarranty(d.stringBoxCCWarranty || '12 meses / fabricante');
+    setStringBoxCCPrice(d.stringBoxCCPrice || 0);
+    setFormattedStringBoxCCPrice(d.stringBoxCCPrice ? formatCurrency(d.stringBoxCCPrice) : '');
+
+    setIncludeStringBoxCA(d.includeStringBoxCA ?? false);
+    setStringBoxCASpec(d.stringBoxCASpec || 'String Box CA (DPS + Disjuntor)');
+    setStringBoxCAQty(d.stringBoxCAQty ?? 1);
+    setStringBoxCAWarranty(d.stringBoxCAWarranty || '12 meses / fabricante');
+    setStringBoxCAPrice(d.stringBoxCAPrice || 0);
+    setFormattedStringBoxCAPrice(d.stringBoxCAPrice ? formatCurrency(d.stringBoxCAPrice) : '');
+
+    setIncludeStandaloneLabor(d.includeStandaloneLabor ?? false);
+    setStandaloneLaborDesc(d.standaloneLaborDesc || 'Instalação e comissionamento');
+    setStandaloneLaborWarranty(d.standaloneLaborWarranty || '12 meses');
+    setStandaloneLaborPrice(d.standaloneLaborPrice || 0);
+    setFormattedStandaloneLaborPrice(d.standaloneLaborPrice ? formatCurrency(d.standaloneLaborPrice) : '');
+
+    setIncludeStandaloneFreight(d.includeStandaloneFreight ?? false);
+    setStandaloneFreightDesc(d.standaloneFreightDesc || 'Transporte e entrega no local');
+    setStandaloneFreightPrice(d.standaloneFreightPrice || 0);
+    setFormattedStandaloneFreightPrice(
+      d.standaloneFreightPrice ? formatCurrency(d.standaloneFreightPrice) : ''
+    );
+
+    setStandaloneCashValue(d.standaloneCashValue || 0);
+    setFormattedStandaloneCashValue(d.standaloneCashValue ? formatCurrency(d.standaloneCashValue) : '');
+    setStandaloneNotes(d.standaloneNotes || '');
+
+    setCardInstallments(d.cardInstallments ?? 1);
+    setCardFeePercent(d.cardFeePercent ?? 0);
+
+    setBatteryBrand(d.batteryBrand || bateriasPadrao[0]);
+    setBatteryCapacityKwh(d.batteryCapacityKwh || '5.0');
+    setBatteryQty(d.batteryQty ?? 1);
+    setBatteryValue(d.batteryValue || 0);
+    setFormattedBatteryValue(d.batteryValue ? formatCurrency(d.batteryValue) : '');
+
+    setOverrideQtdP(d.overrideQtdP || '');
+    setKitValue(d.kitValue || 0);
+    setFormattedKitValue(d.kitValue ? formatCurrency(d.kitValue) : '');
+    setLaborValue(d.laborValue || 0);
+    setFormattedLaborValue(d.laborValue ? formatCurrency(d.laborValue) : '');
+    setAiAnalysis(d.aiAnalysis ?? null);
+  };
+
+  const handleDeleteQuote = (id: string) => {
+    persistQuotes(savedQuotes.filter((q) => q.id !== id));
+  };
+
+  const handleClearAllQuotes = () => {
+    persistQuotes([]);
+  };
+
+  const handleExportQuotesJson = () => {
+    const blob = new Blob(
+      [
+        JSON.stringify(
+          {
+            exportedAt: new Date().toISOString(),
+            storageKey: SAVED_QUOTES_STORAGE_KEY,
+            quotes: savedQuotes,
+          },
+          null,
+          2
+        ),
+      ],
+      { type: 'application/json' }
+    );
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `orcamentos_salvos_${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportQuotesJson = async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const incoming = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.quotes)
+          ? parsed.quotes
+          : null;
+
+      if (!incoming) {
+        throw new Error('Arquivo JSON inválido: lista de orçamentos não encontrada.');
+      }
+
+      const validRecords: SavedQuoteRecord[] = incoming.filter(
+        (item: any) => item && typeof item.id === 'string' && item.data
+      );
+
+      const mergedById = new Map<string, SavedQuoteRecord>();
+      [...validRecords, ...savedQuotes].forEach((rec) => {
+        mergedById.set(rec.id, rec);
+      });
+
+      const merged = Array.from(mergedById.values()).slice(0, 200);
+      persistQuotes(merged);
+    } catch (err) {
+      pushDiagnostic('error', 'storage:quotes', err, { action: 'import', fileName: file.name });
+      alert('Falha ao importar JSON. Confira os Logs / Erros.');
+    }
   };
 
   const errorCount = diagnostics.filter((e) => e.severity === 'error').length;
@@ -2095,6 +2686,22 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
+              onClick={handleSaveQuote}
+              className="flex items-center gap-2 px-4 py-4 rounded-2xl font-black uppercase text-xs tracking-widest border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all"
+            >
+              {saveFeedback ? <Check size={16} className="text-emerald-600" /> : <Save size={16} />}
+              {saveFeedback || 'Salvar'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsSavedQuotesOpen(true)}
+              className="flex items-center gap-2 px-4 py-4 rounded-2xl font-black uppercase text-xs tracking-widest border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all"
+            >
+              <FolderOpen size={16} />
+              Salvos ({savedQuotes.length})
+            </button>
+            <button
+              type="button"
               onClick={() => setIsDiagnosticsOpen(true)}
               className={`flex items-center gap-2 px-4 py-4 rounded-2xl font-black uppercase text-xs tracking-widest border transition-all ${
                 errorCount > 0
@@ -3527,6 +4134,18 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
           <canvas ref={chartCanvasRef} width="800" height="400"></canvas>
         </div>
 
+        <SavedQuotesModal
+          isOpen={isSavedQuotesOpen}
+          onClose={() => setIsSavedQuotesOpen(false)}
+          quotes={savedQuotes}
+          onLoad={handleLoadQuote}
+          onDelete={handleDeleteQuote}
+          onClearAll={handleClearAllQuotes}
+          onExportJson={handleExportQuotesJson}
+          onImportJson={handleImportQuotesJson}
+          formatCurrency={formatCurrency}
+        />
+
         <ProposalDiagnosticsModal
           isOpen={isDiagnosticsOpen}
           onClose={() => setIsDiagnosticsOpen(false)}
@@ -3542,6 +4161,7 @@ export default function ProposalForm({ companyConfig }: ProposalFormProps) {
             cityHsp,
             calculatedQtdP,
             overrideQtdP: overrideQtdP || null,
+            savedQuotesCount: savedQuotes.length,
           }}
         />
       </div>
